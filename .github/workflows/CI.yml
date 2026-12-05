@@ -11,8 +11,6 @@ permissions:
   contents: read
 env:
   php-version: 8.4
-  node-version: 24.16.0
-  npm-version: 11.13.0
   cache-version: 1
 jobs:
   build:
@@ -41,10 +39,8 @@ jobs:
         run: |
           composer install -n --prefer-dist --no-dev --optimize-autoloader
 
-      - name: "Setup Node.js"
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.node-version }}
+      - name: "Set up Node.js and npm"
+        uses: grmt/wp-plugin-ci/.github/actions/setup-node-npm@a992729bd480a40e656fe2a7dbb9d1f37e60cbd8
 
       - name: "Cache NPM dependencies"
         uses: actions/cache@v6
@@ -53,10 +49,6 @@ jobs:
           key: npm-dependencies-${{ runner.os }}-${{ env.cache-version }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             npm-dependencies-${{ runner.os }}-${{ env.cache-version }}-
-
-      - name: "Pin npm version"
-        run: |
-          npm install -g npm@${{ env.npm-version }}
 
       - name: "Install NPM dependencies"
         run: |
@@ -97,10 +89,8 @@ jobs:
         run: |
           composer validate --strict
 
-      - name: "Setup Node.js"
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.node-version }}
+      - name: "Set up Node.js and npm"
+        uses: grmt/wp-plugin-ci/.github/actions/setup-node-npm@a992729bd480a40e656fe2a7dbb9d1f37e60cbd8
 
       - name: "Cache NPM dependencies"
         uses: actions/cache@v6
@@ -109,10 +99,6 @@ jobs:
           key: npm-dependencies-${{ runner.os }}-${{ env.cache-version }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             npm-dependencies-${{ runner.os }}-${{ env.cache-version }}-
-
-      - name: "Pin npm version"
-        run: |
-          npm install -g npm@${{ env.npm-version }}
 
       - name: "Install NPM dependencies"
         run: |
@@ -149,14 +135,8 @@ jobs:
         run: |
           composer install -n --prefer-dist
 
-      - name: "Setup Node.js"
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.node-version }}
-
-      - name: "Pin npm version"
-        run: |
-          npm install -g npm@${{ env.npm-version }}
+      - name: "Set up Node.js and npm"
+        uses: grmt/wp-plugin-ci/.github/actions/setup-node-npm@a992729bd480a40e656fe2a7dbb9d1f37e60cbd8
 
       - name: "Install NPM dependencies"
         run: |
