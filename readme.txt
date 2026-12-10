@@ -1,10 +1,10 @@
 === AV-PvH Find and View ===
 Contributors: grmt
 Tags: search, meilisearch, scans, pdf, archive
-Requires at least: 7.1
-Tested up to: 7.1
+Requires at least: 7.2
+Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.85
+Stable tag: 0.1.86
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,9 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.86 =
+* Requires WordPress 7.2, the current release, and is tested up to it.
 
 = 0.1.85 =
 * Release: roll out the 0.1.84 editor and search fixes to all configured sites.

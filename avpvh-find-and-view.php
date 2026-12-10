@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  AV-PvH Find and View
  * Description:  Find and view photos, archaeological finds, and scanned documents, powered by Meilisearch.
- * Version:      0.1.85
+ * Version:      0.1.86
  * Author:       grmt
  * Author URI:   https://github.com/grmt/avpvh-find-and-view
  * Update URI:   https://github.com/grmt/avpvh-find-and-view
@@ -11,7 +11,7 @@
  * License:      MIT
  * License URI:  https://opensource.org/licenses/MIT
  * Requires PHP: 8.4
- * Requires at least: 7.1
+ * Requires at least: 7.2
  *
  * @package avpvh-find-and-view
  */
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AVPVH_FAV_VERSION', '0.1.85' );
+define( 'AVPVH_FAV_VERSION', '0.1.86' );
 
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/src/php/class-main.php';
