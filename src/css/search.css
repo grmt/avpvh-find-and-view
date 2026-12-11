@@ -18,8 +18,54 @@
 .fav-searchbar {
   display: flex;
   align-items: center;
-  gap: 1em;
+  gap: 0.6em 1.2em;
   flex-wrap: wrap;
+}
+/* The search field is the page's main input: full width, larger, with a
+   magnifier, so it is not mistaken for the smaller folder filter. */
+.fav-searchbox {
+  flex: 1 1 22em;
+  min-width: 0;
+}
+.fav-searchbox .ais-SearchBox-form {
+  position: relative;
+  margin: 0;
+}
+.fav-searchbox .ais-SearchBox-input {
+  width: 100%;
+  font-size: 1.15em;
+  padding: 0.65em 2.4em 0.65em 2.5em;
+  border: 2px solid #b5b5b5;
+  border-radius: 8px;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23777'%3E%3Cpath d='M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z'/%3E%3C/svg%3E")
+    no-repeat 0.8em center / 1.1em;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.fav-searchbox .ais-SearchBox-input:focus {
+  border-color: #2271b1;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(34, 113, 177, 0.25);
+}
+.fav-searchbox .ais-SearchBox-reset {
+  position: absolute;
+  right: 0.7em;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  padding: 0.3em;
+  cursor: pointer;
+  color: #777;
+}
+.fav-searchbox .ais-SearchBox-submit,
+.fav-searchbox .ais-SearchBox-loadingIndicator {
+  display: none;
+}
+.fav-search-options {
+  display: flex;
+  gap: 1em;
 }
 .fav-layout {
   display: flex;

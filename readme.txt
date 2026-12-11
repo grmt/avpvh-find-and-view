@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.87
+Stable tag: 0.1.88
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,10 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.88 =
+* New: an "Exact" option on the search page finds only the words as typed, without spelling variants ("patina" no longer finds "pagina").
+* The search field is larger and more prominent, gets the cursor when the page opens on a computer, and the folder filter is labelled as such.
 
 = 0.1.87 =
 * Fix: in a collection of many PDFs, such as email attachments, the viewer and the gallery page through each PDF's pages in order, documents in date order, instead of showing all page 1s first, then all page 2s.

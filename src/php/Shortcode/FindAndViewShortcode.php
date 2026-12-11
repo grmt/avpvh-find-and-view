@@ -19,7 +19,7 @@ final class FindAndViewShortcode {
 	public function render( array|string $atts ): string {
 		$s    = Settings::get();
 		$atts = shortcode_atts( [
-			'placeholder'       => __( 'Zoeken…', 'avpvh-find-and-view' ),
+			'placeholder'       => __( 'Zoek in documenten…', 'avpvh-find-and-view' ),
 			'per_page'          => 10,
 			'snippet_len'       => 30,
 			'show_media'        => 'true',
@@ -68,11 +68,17 @@ final class FindAndViewShortcode {
 		?>
 		<div class="fav-wrap" id="<?php echo esc_attr( $uid ); ?>">
 			<div class="fav-searchbar">
-				<div id="<?php echo esc_attr( $uid ); ?>-searchbox"></div>
-				<label class="fav-source-toggle">
-					<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-substr">
-					<?php esc_html_e( 'Woorddelen', 'avpvh-find-and-view' ); ?>
-				</label>
+				<div class="fav-searchbox" id="<?php echo esc_attr( $uid ); ?>-searchbox"></div>
+				<div class="fav-search-options">
+					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Ook delen van woorden: ‘atin’ vindt ook ‘patina’.', 'avpvh-find-and-view' ); ?>">
+						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-substr">
+						<?php esc_html_e( 'Woorddelen', 'avpvh-find-and-view' ); ?>
+					</label>
+					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Alleen precies de getypte woorden, zonder spelfouten: ‘patina’ vindt dan geen ‘pagina’.', 'avpvh-find-and-view' ); ?>">
+						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-exact">
+						<?php esc_html_e( 'Exact', 'avpvh-find-and-view' ); ?>
+					</label>
+				</div>
 			</div>
 
 			<div class="fav-layout">
@@ -88,7 +94,8 @@ final class FindAndViewShortcode {
 						<div class="fav-refine-wrap">
 							<input type="search" class="fav-refine-input"
 								id="<?php echo esc_attr( $uid ); ?>-refine-filter"
-								placeholder="<?php esc_attr_e( 'Verfijn...', 'avpvh-find-and-view' ); ?>">
+								placeholder="<?php esc_attr_e( 'Filter op map…', 'avpvh-find-and-view' ); ?>"
+								aria-label="<?php esc_attr_e( 'Filter de mappen en pagina’s hieronder', 'avpvh-find-and-view' ); ?>">
 						</div>
 						<ul class="fav-collection-list" id="<?php echo esc_attr( $uid ); ?>-filter-tree"></ul>
 					</div>

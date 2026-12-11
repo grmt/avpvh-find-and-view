@@ -40,6 +40,16 @@ function parseContains(q: string): string {
     .join(' OR ');
 }
 
+// Exact search: each word in double quotes, which Meilisearch matches as a
+// phrase, without typos or prefixes ("patina" no longer finds "pagina").
+// A phrase the user already quoted stays as it is.
+export function exactQuery(q: string): string {
+  return (q.match(/"[^"]*"|[^\s"]+/g) ?? [])
+    .filter(token => token !== '""')
+    .map(token => (token.startsWith('"') ? token : `"${token}"`))
+    .join(' ');
+}
+
 function buildFilter(collectionFilter: string | null, substringMode: boolean, query: string): string {
   const colPart = collectionFilter ?? '';
   if (!substringMode) return colPart;
@@ -87,6 +97,7 @@ function initInstance(cfg: FavConfig): void {
   if (!root) return;
 
   let substringMode = false;
+  let exactMode = false;
   let collectionFilter: string | null = null;
   let pageFilter: string | null = null;
   let pageTreeData: Record<string, PgNode> | null = null;
@@ -130,7 +141,8 @@ function initInstance(cfg: FavConfig): void {
             : req.indexName === cfg.contentIndex
               ? (pageFilter ?? '')
               : '';
-        return { ...req, params: { ...req.params, filters: filter } };
+        const query = exactMode && req.params?.query ? { query: exactQuery(req.params.query) } : {};
+        return { ...req, params: { ...req.params, ...query, filters: filter } };
       });
       // InstantSearch types searchClient as a union of client shapes, so search()
       // only accepts the intersection of their arguments; call the array form.
@@ -182,6 +194,18 @@ function initInstance(cfg: FavConfig): void {
   search.start();
 
   search.on('error', () => showSearchError(cfg));
+
+  // Start typing in the search field, not in the folder filter. Only with a
+  // mouse: on a phone, focusing would pop up the keyboard over the page.
+  const focusSearchBox = (): void => {
+    // The searchBox widget has rendered by the first render event.
+    const input = root.querySelector<HTMLInputElement>('.ais-SearchBox-input')!;
+    search.removeListener('render', focusSearchBox);
+    if (window.matchMedia('(pointer: fine)').matches && document.activeElement === document.body) {
+      input.focus({ preventScroll: true });
+    }
+  };
+  search.on('render', focusSearchBox);
   search.on('render', () => {
     if (search.status !== 'error') hideSearchError(cfg);
     (['media', 'content'] as const).forEach(src => {
@@ -669,11 +693,22 @@ function initInstance(cfg: FavConfig): void {
     });
   });
 
-  // Substring mode toggle
+  // Word parts and exact words: they contradict each other, so ticking one
+  // unticks the other.
   const substrCb = document.getElementById(`${cfg.uid}-substr`) as HTMLInputElement | null;
-  substrCb?.addEventListener('change', () => {
-    substringMode = substrCb.checked;
+  const exactCb = document.getElementById(`${cfg.uid}-exact`) as HTMLInputElement | null;
+  const setSearchMode = (): void => {
+    substringMode = substrCb?.checked ?? false;
+    exactMode = exactCb?.checked ?? false;
     search.mainIndex.getHelper()?.search();
+  };
+  substrCb?.addEventListener('change', () => {
+    if (substrCb.checked && exactCb) exactCb.checked = false;
+    setSearchMode();
+  });
+  exactCb?.addEventListener('change', () => {
+    if (exactCb.checked && substrCb) substrCb.checked = false;
+    setSearchMode();
   });
 
   // Collection tree from facets
@@ -827,7 +862,9 @@ function initInstance(cfg: FavConfig): void {
       lb.open([{ url: '', caption: 'Laden…', text: '' }], 0);
 
       const sbEl = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
-      const q = sbEl?.value.trim() ?? '';
+      // A hit to click means the searchBox widget has rendered.
+      const typed = sbEl!.value.trim();
+      const q = exactMode && typed ? exactQuery(typed) : typed;
 
       const fetchHits = (query: string, highlight: boolean): Promise<{ hits?: MeiliHit[] }> =>
         searchIndex(cfg, cfg.mediaIndex, {
