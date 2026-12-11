@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.88
+Stable tag: 0.1.91
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,11 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.91 =
+* Fix: the search field showed two clear buttons; the browser's own is hidden now, and the remaining one is grey and only shown while there is text.
+* Fix: clearing the search with that button now returns to the galleries and page overview, as emptying the field by typing already did.
+* Build: rebuilt with the updated dependencies (dompurify 3.5.1, marked 18.4, vite 8.4.1).
 
 = 0.1.88 =
 * New: an "Exact" option on the search page finds only the words as typed, without spelling variants ("patina" no longer finds "pagina").

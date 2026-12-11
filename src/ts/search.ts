@@ -251,14 +251,22 @@ function initInstance(cfg: FavConfig): void {
       }
     };
 
-    // Attach once the searchbox widget has rendered
+    // Follow the search text: on typing, and after every render, since the
+    // searchBox's clear button empties the field without an input event.
+    let synced: string | null = null;
+    const follow = (value: string): void => {
+      if (value === synced) return;
+      synced = value;
+      syncBrowse(value);
+    };
     search.on('render', () => {
-      const input = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
-      if (!input || input.dataset['browseAttached']) return;
-      input.dataset['browseAttached'] = '1';
-      input.addEventListener('input', () => syncBrowse(input.value));
-      // Initial state
-      syncBrowse(input.value);
+      // The searchBox widget has rendered by the first render event.
+      const input = root.querySelector<HTMLInputElement>('.ais-SearchBox-input')!;
+      if (!input.dataset['browseAttached']) {
+        input.dataset['browseAttached'] = '1';
+        input.addEventListener('input', () => follow(input.value));
+      }
+      follow(input.value);
     });
   }
 

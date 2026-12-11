@@ -474,6 +474,18 @@ describe('browse mode', () => {
     expect(byId('page-browse').style.display).toBe('');
   });
 
+  it('goes back to the galleries when the clear button empties the search', async () => {
+    await start(cfg({ browseMode: true }));
+    await waitFor(() => !!searchInput()?.dataset['browseAttached']);
+    await type('brief');
+    expect($('.fav-results').style.display).toBe('');
+
+    $<HTMLButtonElement>('.ais-SearchBox-reset').click();
+    await waitFor(() => $('.fav-results').style.display === 'none');
+    expect(searchInput().value).toBe('');
+    expect(byId('page-browse').style.display).toBe('');
+  });
+
   it('browses the page tree by folder', async () => {
     await start(cfg({ browseMode: true }));
     await waitFor(() => !!byId('page-browse-grid').querySelector('.fav-col-card'));

@@ -48,16 +48,44 @@
   outline: none;
   box-shadow: 0 0 0 3px rgba(34, 113, 177, 0.25);
 }
-.fav-searchbox .ais-SearchBox-reset {
+/* One clear button: InstantSearch's, which also resets the search. The
+   browser adds its own to every type="search" field; hide that one. The
+   extra .fav-wrap outweighs theme button styles (colour, background). */
+.fav-searchbox .ais-SearchBox-input::-webkit-search-cancel-button,
+.fav-searchbox .ais-SearchBox-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.fav-wrap .fav-searchbox .ais-SearchBox-reset {
   position: absolute;
-  right: 0.7em;
+  right: 0.6em;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  align-items: center;
   border: none;
+  border-radius: 50%;
   background: none;
-  padding: 0.3em;
+  box-shadow: none;
+  padding: 0.45em;
   cursor: pointer;
-  color: #777;
+  color: #888;
+}
+/* InstantSearch hides it while the field is empty; display: flex above
+   would show it anyway. */
+.fav-wrap .fav-searchbox .ais-SearchBox-reset[hidden] {
+  display: none;
+}
+.fav-wrap .fav-searchbox .ais-SearchBox-reset:hover,
+.fav-wrap .fav-searchbox .ais-SearchBox-reset:focus-visible {
+  background: #eee;
+  color: #333;
+}
+.fav-wrap .fav-searchbox .ais-SearchBox-reset svg {
+  width: 0.75em;
+  height: 0.75em;
+  fill: currentColor;
 }
 .fav-searchbox .ais-SearchBox-submit,
 .fav-searchbox .ais-SearchBox-loadingIndicator {
