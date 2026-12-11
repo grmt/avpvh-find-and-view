@@ -364,6 +364,16 @@
   display: block;
 }
 
+/* A card without a picture (a page, a text-only collection, an empty
+   folder) shows a large, quiet icon instead, sized to the card rather
+   than to its text. */
+.fav-col-icon {
+  font-size: clamp(2.5em, 30%, 4.5em);
+  line-height: 1;
+  opacity: 0.55;
+  user-select: none;
+}
+
 /* Mosaic grid inside a tile */
 .fav-mosaic {
   display: grid;
