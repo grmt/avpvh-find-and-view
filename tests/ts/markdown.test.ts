@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import DOMPurify from 'dompurify';
+import { describe, expect, it, vi } from 'vitest';
 import { looksLikeMarkdown, renderMarkdown, renderPlain } from '../../src/ts/markdown';
 
 describe('renderMarkdown', () => {
@@ -15,6 +16,11 @@ describe('renderMarkdown', () => {
     expect(html).not.toContain('javascript:');
     expect(html).toContain('href="https://example.org/"');
     expect(html).toContain(`src="${window.location.origin}/x.png"`);
+  });
+
+  it('shows nothing when DOMPurify gives no fragment', () => {
+    vi.spyOn(DOMPurify, 'sanitize').mockReturnValueOnce(null as unknown as string);
+    expect(renderMarkdown('**vet**')).toBe('');
   });
 
   it('drops an image source that is not http(s)', () => {
