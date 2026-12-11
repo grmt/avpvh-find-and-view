@@ -12,19 +12,38 @@ const server = await createServer({ configFile: false, root, server: { host: '12
 try {
   await server.listen();
   const address = server.httpServer.address();
-  browser = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage',
-    '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const debuggerUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Chrome did not start')), 15000);
-    let stderr = '';
-    browser.on('error', reject);
-    browser.stderr.on('data', chunk => {
-      stderr += chunk;
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) { clearTimeout(timer); resolve(match[1]); }
+  // Chrome's first start on a cold CI runner sometimes takes longer than
+  // usual: wait up to 30 s, and retry twice before giving up, with Chrome's
+  // own output in the error.
+  const startChrome = () => {
+    browser = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage',
+      '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    return new Promise((resolve, reject) => {
+      let stderr = '';
+      const timer = setTimeout(() => reject(new Error(`Chrome did not start within 30 s: ${stderr.slice(-1500)}`)), 30000);
+      browser.on('error', error => { clearTimeout(timer); reject(error); });
+      browser.stderr.on('data', chunk => {
+        stderr += chunk;
+        const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+      browser.on('exit', code => { clearTimeout(timer); reject(new Error(`Chrome exited ${code}: ${stderr.slice(-1500)}`)); });
     });
-    browser.on('exit', code => { clearTimeout(timer); reject(new Error(`Chrome exited ${code}: ${stderr.slice(-1500)}`)); });
-  });
+  };
+  let debuggerUrl;
+  for (let attempt = 1; !debuggerUrl; attempt++) {
+    try {
+      debuggerUrl = await startChrome();
+    } catch (error) {
+      if (browser.exitCode === null) {
+        const exited = new Promise(resolve => browser.once('exit', resolve));
+        browser.kill('SIGKILL');
+        await exited;
+      }
+      if (attempt === 3) throw error;
+      console.warn(`Chrome start ${attempt} of 3 failed, retrying: ${error.message}`);
+    }
+  }
   socket = new WebSocket(debuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   let id = 0;
