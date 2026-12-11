@@ -192,7 +192,8 @@ namespace {
 	function get_object_taxonomies( mixed ...$args ): array { return []; }
 	function get_post_type_object( string $type ): ?object { return null; }
 	function get_permalink( mixed $post = null ): string { return 'https://site.invalid/page/'; }
-	function get_the_post_thumbnail_url( mixed ...$args ): string { return ''; }
+	function get_the_post_thumbnail_url( mixed $post = null, string $size = 'post-thumbnail' ): string { return $post instanceof WP_Post && $post->ID === 77 ? 'https://site.invalid/uploads/featured-300x200.jpg' : ''; }
+	function wp_get_attachment_image_url( int $id, string $size = 'thumbnail' ): string|false { return $id === 42 ? "https://site.invalid/uploads/photo-$size.jpg" : false; }
 	function get_the_date( mixed ...$args ): string { return '2026-11-20'; }
 	function __( string $text, string $domain ): string { return $text; }
 	function esc_html__( string $text, string $domain ): string { return htmlspecialchars( $text, ENT_QUOTES ); }
@@ -313,6 +314,20 @@ namespace {
 		check( ( new SettingsPage() )->sanitize( ['docai_processor_id' => 'abc123def456'] )['docai_processor_id'] === 'abc123def456', 'Processor ID not saved' );
 		check( ( new SettingsPage() )->sanitize( ['docai_processor_id' => '../x?y'] )['docai_processor_id'] === '', 'Invalid processor ID accepted' );
 		check( is_wp_error( $docai = \Avpvh\FindAndView\Ocr\DocumentAiClient::ocr_image( 'x', 'image/png' ) ) && in_array( $docai->code, ['no_key', 'docai_not_configured'], true ), 'Unconfigured OCR did not fail cleanly' );
+
+		// A post's card picture: featured image, else the first image in its content.
+		$thumb = static function ( string $html, int $id = 5 ): string {
+			$p = new WP_Post(); $p->ID = $id;
+			$p->post_content = '<p>Text long enough to be indexed in search.</p>' . $html;
+			return PostIndexer::from_post( $p )?->thumb_url ?? 'not indexed';
+		};
+		check( $thumb( '<img class="wp-image-42" src="https://site.invalid/x.jpg">' ) === 'https://site.invalid/uploads/photo-medium.jpg', 'Media library image not used for the card' );
+		check( $thumb( '<img src="https://site.invalid/a.jpg"><img class="wp-image-42">', 77 ) === 'https://site.invalid/uploads/featured-300x200.jpg', 'Featured image not preferred for the card' );
+		check( $thumb( '<img class="wp-image-7" src="https://site.invalid/a.jpg?w=1&amp;h=2">' ) === 'https://site.invalid/a.jpg?w=1&h=2', 'Image src not used for the card' );
+		check( $thumb( "<IMG alt='x' SRC='http://site.invalid/b.png'>" ) === 'http://site.invalid/b.png', 'Single-quoted image src not used' );
+		check( $thumb( '<img src="/uploads/c.jpg">' ) === '', 'Relative image src used for the card' );
+		check( $thumb( '<img src="javascript:alert(1)">' ) === '', 'Executable image src used for the card' );
+		check( $thumb( '<img alt="no source">' ) === '' && $thumb( '' ) === '', 'Card picture made up without an image' );
 
 		$post = new WP_Post();
 		$post->post_password = '0';

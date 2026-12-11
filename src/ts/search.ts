@@ -90,6 +90,33 @@ interface PgNode {
   url: string;
   title: string;
   children: Record<string, PgNode>;
+  // For a page's card: its picture, else the start of its text.
+  thumb?: string;
+  preview?: string;
+}
+
+interface ContentDoc {
+  id: string;
+  title: string;
+  url: string;
+  type?: string;
+  date?: string | null;
+  thumb_url?: string;
+  _formatted?: { text?: string };
+}
+
+// A browser window: the card of a page with neither a picture nor text.
+const PAGE_ICON =
+  '<svg class="fav-page-icon" viewBox="0 0 48 40" aria-hidden="true"><rect x="1.5" y="1.5" width="45" height="37" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M1.5 10.5h45" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="6" r="1.6" fill="currentColor"/><circle cx="12" cy="6" r="1.6" fill="currentColor"/><circle cx="17" cy="6" r="1.6" fill="currentColor"/><path d="M8 18h32M8 24h32M8 30h20" stroke="currentColor" stroke-width="2" opacity=".5"/></svg>';
+
+// A page's card: its picture, else a miniature of the page (title and the
+// first lines of its text), else a browser-window icon.
+function pageCardThumb(node: PgNode): string {
+  if (node.thumb) return `<img src="${urlAttribute(node.thumb)}" alt="" loading="lazy">`;
+  if (node.preview) {
+    return `<div class="fav-page-preview"><strong>${escapeHtml(node.title)}</strong><p>${escapeHtml(node.preview)}</p></div>`;
+  }
+  return PAGE_ICON;
 }
 
 function initInstance(cfg: FavConfig): void {
@@ -251,14 +278,22 @@ function initInstance(cfg: FavConfig): void {
       }
     };
 
-    // Attach once the searchbox widget has rendered
+    // Follow the search text: on typing, and after every render, since the
+    // searchBox's clear button empties the field without an input event.
+    let synced: string | null = null;
+    const follow = (value: string): void => {
+      if (value === synced) return;
+      synced = value;
+      syncBrowse(value);
+    };
     search.on('render', () => {
-      const input = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
-      if (!input || input.dataset['browseAttached']) return;
-      input.dataset['browseAttached'] = '1';
-      input.addEventListener('input', () => syncBrowse(input.value));
-      // Initial state
-      syncBrowse(input.value);
+      // The searchBox widget has rendered by the first render event.
+      const input = root.querySelector<HTMLInputElement>('.ais-SearchBox-input')!;
+      if (!input.dataset['browseAttached']) {
+        input.dataset['browseAttached'] = '1';
+        input.addEventListener('input', () => follow(input.value));
+      }
+      follow(input.value);
     });
   }
 
@@ -450,9 +485,10 @@ function initInstance(cfg: FavConfig): void {
       const card = document.createElement(hasChildren ? 'div' : 'a') as HTMLElement;
       card.className = 'fav-col-card';
       if (!hasChildren) (card as HTMLAnchorElement).href = safeUrl(effective.url);
-      const thumbHtml = hasChildren ? renderDirSublist(children) : '<span class="fav-col-icon">📄</span>';
+      const thumbHtml = hasChildren ? renderDirSublist(children) : pageCardThumb(effective);
+      const thumbClass = hasChildren ? ' fav-col-no-thumb' : effective.thumb ? '' : ' fav-col-page';
       card.innerHTML =
-        `<div class="fav-col-thumb${hasChildren ? ' fav-col-no-thumb' : ''}">${thumbHtml}</div>` +
+        `<div class="fav-col-thumb${thumbClass}">${thumbHtml}</div>` +
         `<div class="fav-col-label">${escapeHtml(effective.title)}</div>`;
       if (hasChildren) card.addEventListener('click', () => renderPageBrowseLevel([...path, slug, ...extraSlugs]));
       pageBrowseGrid.appendChild(card);
@@ -461,182 +497,191 @@ function initInstance(cfg: FavConfig): void {
 
   // Page & post tree filter (content index): pages by URL path, posts by Jaar/Maand
   if (pgTreeUl) {
-    searchIndex<{ hits?: Array<{ id: string; title: string; url: string; type?: string; date?: string | null }> }>(
-      cfg,
-      cfg.contentIndex,
-      { q: '', limit: 1000, attributesToRetrieve: ['id', 'title', 'url', 'type', 'date'] },
-    )
-      .then(
-        (data: { hits?: Array<{ id: string; title: string; url: string; type?: string; date?: string | null }> }) => {
-          const docs = (data.hits ?? []).filter(d => d.url);
-          const firstDoc = docs[0];
-          if (!firstDoc) return;
-          const baseUrl = firstDoc.url.replace(/^(https?:\/\/[^/]+).*/, '$1');
-          const urlToTitle = new Map(docs.map(d => [d.url, d.title]));
+    // The start of each page's text comes cropped by Meilisearch, so the
+    // full texts don't travel along.
+    searchIndex<{ hits?: ContentDoc[] }>(cfg, cfg.contentIndex, {
+      q: '',
+      limit: 1000,
+      attributesToRetrieve: ['id', 'title', 'url', 'type', 'date', 'thumb_url'],
+      attributesToCrop: ['text'],
+      cropLength: 40,
+    })
+      .then((data: { hits?: ContentDoc[] }) => {
+        const docs = (data.hits ?? []).filter(d => d.url);
+        const firstDoc = docs[0];
+        if (!firstDoc) return;
+        const baseUrl = firstDoc.url.replace(/^(https?:\/\/[^/]+).*/, '$1');
+        const urlToTitle = new Map(docs.map(d => [d.url, d.title]));
+        const urlToDoc = new Map(docs.map(d => [d.url, d]));
+        // Only an http(s) picture counts, so a card never shows a broken image.
+        const cardOf = (doc: ContentDoc | undefined): Pick<PgNode, 'thumb' | 'preview'> => ({
+          ...(doc?.thumb_url && safeUrl(doc.thumb_url) ? { thumb: doc.thumb_url } : {}),
+          ...(doc?._formatted?.text?.trim() ? { preview: doc._formatted.text.trim() } : {}),
+        });
 
-          const pageDocs = docs.filter(d => d.type !== 'post');
-          const postDocs = docs.filter(d => d.type === 'post');
+        const pageDocs = docs.filter(d => d.type !== 'post');
+        const postDocs = docs.filter(d => d.type === 'post');
 
-          const pgTree: Record<string, PgNode> = Object.create(null);
+        const pgTree: Record<string, PgNode> = Object.create(null);
 
-          const slugTitle = (slug: string): string => slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-          const isAutoSlug = (slug: string): boolean => /^\d/.test(slug);
+        const slugTitle = (slug: string): string => slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const isAutoSlug = (slug: string): boolean => /^\d/.test(slug);
 
-          // Two top-level buckets: normal tree + "(overige)" for auto-slugged pages
-          const overige: PgNode[] = [];
+        // Two top-level buckets: normal tree + "(overige)" for auto-slugged pages
+        const overige: PgNode[] = [];
 
-          const sorted = [...pageDocs].sort((a, b) => a.url.length - b.url.length);
-          for (const doc of sorted) {
-            const path = doc.url.slice(baseUrl.length).replace(/^\/|\/$/g, '');
-            if (!path) continue;
-            const segs = path.split('/');
-            const firstSeg = segs[0] ?? '';
+        const sorted = [...pageDocs].sort((a, b) => a.url.length - b.url.length);
+        for (const doc of sorted) {
+          const path = doc.url.slice(baseUrl.length).replace(/^\/|\/$/g, '');
+          if (!path) continue;
+          const segs = path.split('/');
+          const firstSeg = segs[0] ?? '';
 
-            // If any segment is an auto-slug, put in overige (top-level only: first segment)
-            if (isAutoSlug(firstSeg)) {
-              overige.push({ url: doc.url, title: doc.title || slugTitle(firstSeg), children: {} });
-              continue;
-            }
-
-            let node = pgTree;
-            segs.forEach((slug, i) => {
-              let child = node[slug];
-              if (!child) {
-                const partUrl = `${baseUrl}/${segs.slice(0, i + 1).join('/')}/`;
-                child = node[slug] = {
-                  url: partUrl,
-                  title: urlToTitle.get(partUrl) ?? slugTitle(slug),
-                  children: Object.create(null),
-                };
-              }
-              node = child.children;
-            });
+          // If any segment is an auto-slug, put in overige (top-level only: first segment)
+          if (isAutoSlug(firstSeg)) {
+            overige.push({ url: doc.url, title: doc.title || slugTitle(firstSeg), children: {}, ...cardOf(doc) });
+            continue;
           }
 
-          // Add overige bucket if needed
-          if (overige.length) {
-            pgTree['__overige__'] = {
-              url: '',
-              title: '(overige)',
-              children: Object.fromEntries(overige.map((n, i) => [String(i), n])),
-            };
-          }
-
-          // Post tree: Jaar > Maand > Bericht, newest first
-          const monthNames = [
-            'januari',
-            'februari',
-            'maart',
-            'april',
-            'mei',
-            'juni',
-            'juli',
-            'augustus',
-            'september',
-            'oktober',
-            'november',
-            'december',
-          ];
-          const postTree: Record<string, PgNode> = Object.create(null);
-          for (const doc of postDocs) {
-            const d = doc.date;
-            if (!d) continue;
-            const year = d.slice(0, 4);
-            const month = d.slice(5, 7);
-            if (!postTree[year]) postTree[year] = { url: '', title: year, children: Object.create(null) };
-            const yearNode = postTree[year];
-            if (!yearNode.children[month]) {
-              const label = monthNames[parseInt(month, 10) - 1] ?? month;
-              yearNode.children[month] = {
-                url: '',
-                title: label.charAt(0).toUpperCase() + label.slice(1),
-                children: {},
+          let node = pgTree;
+          segs.forEach((slug, i) => {
+            let child = node[slug];
+            if (!child) {
+              const partUrl = `${baseUrl}/${segs.slice(0, i + 1).join('/')}/`;
+              child = node[slug] = {
+                url: partUrl,
+                title: urlToTitle.get(partUrl) ?? slugTitle(slug),
+                children: Object.create(null),
+                ...cardOf(urlToDoc.get(partUrl)),
               };
             }
-            yearNode.children[month].children[`${d}_${doc.id}`] = {
-              url: doc.url,
-              title: doc.title || doc.url,
+            node = child.children;
+          });
+        }
+
+        // Add overige bucket if needed
+        if (overige.length) {
+          pgTree['__overige__'] = {
+            url: '',
+            title: '(overige)',
+            children: Object.fromEntries(overige.map((n, i) => [String(i), n])),
+          };
+        }
+
+        // Post tree: Jaar > Maand > Bericht, newest first
+        const monthNames = [
+          'januari',
+          'februari',
+          'maart',
+          'april',
+          'mei',
+          'juni',
+          'juli',
+          'augustus',
+          'september',
+          'oktober',
+          'november',
+          'december',
+        ];
+        const postTree: Record<string, PgNode> = Object.create(null);
+        for (const doc of postDocs) {
+          const d = doc.date;
+          if (!d) continue;
+          const year = d.slice(0, 4);
+          const month = d.slice(5, 7);
+          if (!postTree[year]) postTree[year] = { url: '', title: year, children: Object.create(null) };
+          const yearNode = postTree[year];
+          if (!yearNode.children[month]) {
+            const label = monthNames[parseInt(month, 10) - 1] ?? month;
+            yearNode.children[month] = {
+              url: '',
+              title: label.charAt(0).toUpperCase() + label.slice(1),
               children: {},
             };
           }
-          const dateDesc = (a: [string, PgNode], b: [string, PgNode]): number => b[0].localeCompare(a[0]);
+          yearNode.children[month].children[`${d}_${doc.id}`] = {
+            url: doc.url,
+            title: doc.title || doc.url,
+            children: {},
+          };
+        }
+        const dateDesc = (a: [string, PgNode], b: [string, PgNode]): number => b[0].localeCompare(a[0]);
 
-          function renderPgNode(
-            tree: Record<string, PgNode>,
-            compareFn: (a: [string, PgNode], b: [string, PgNode]) => number = (a, b) =>
-              a[1].title.localeCompare(b[1].title, 'nl'),
-          ): HTMLUListElement {
-            const ul = document.createElement('ul');
-            ul.className = 'fav-col-tree';
-            for (const [, nd] of Object.entries(tree).sort(compareFn)) {
-              const hasChildren = Object.keys(nd.children).length > 0;
-              const li = document.createElement('li');
-              li.className = hasChildren ? 'fav-col-tree-folder' : 'fav-col-tree-leaf';
-              const row = document.createElement('div');
-              row.className = 'fav-col-tree-row';
-              if (hasChildren) {
-                li.classList.add('fav-col-tree-closed');
-                const tog = document.createElement('button');
-                tog.className = 'fav-col-tree-toggle';
-                tog.type = 'button';
-                tog.textContent = '▸';
-                tog.addEventListener('click', () => {
-                  const closed = li.classList.toggle('fav-col-tree-closed');
-                  tog.textContent = closed ? '▸' : '▾';
-                });
-                row.appendChild(tog);
-              }
-              const label = document.createElement('label');
-              const cb = document.createElement('input');
-              cb.type = 'checkbox';
-              cb.checked = true;
-              cb.dataset['pageUrl'] = nd.url;
-              attachCycleCheckbox(
-                cb,
-                li,
-                hasChildren,
-                () => (pgTreeUl?.contains(li) ? pgTreeUl : postTreeUl),
-                applyPageFilter,
-                updatePgParents,
-              );
-              label.appendChild(cb);
-              label.append(` ${nd.title}`);
-              row.appendChild(label);
-              li.appendChild(row);
-              if (hasChildren) li.appendChild(renderPgNode(nd.children, compareFn));
-              ul.appendChild(li);
+        function renderPgNode(
+          tree: Record<string, PgNode>,
+          compareFn: (a: [string, PgNode], b: [string, PgNode]) => number = (a, b) =>
+            a[1].title.localeCompare(b[1].title, 'nl'),
+        ): HTMLUListElement {
+          const ul = document.createElement('ul');
+          ul.className = 'fav-col-tree';
+          for (const [, nd] of Object.entries(tree).sort(compareFn)) {
+            const hasChildren = Object.keys(nd.children).length > 0;
+            const li = document.createElement('li');
+            li.className = hasChildren ? 'fav-col-tree-folder' : 'fav-col-tree-leaf';
+            const row = document.createElement('div');
+            row.className = 'fav-col-tree-row';
+            if (hasChildren) {
+              li.classList.add('fav-col-tree-closed');
+              const tog = document.createElement('button');
+              tog.className = 'fav-col-tree-toggle';
+              tog.type = 'button';
+              tog.textContent = '▸';
+              tog.addEventListener('click', () => {
+                const closed = li.classList.toggle('fav-col-tree-closed');
+                tog.textContent = closed ? '▸' : '▾';
+              });
+              row.appendChild(tog);
             }
-            return ul;
-          }
-
-          function updatePgParents(el: HTMLElement): void {
-            const folder = el.parentElement?.closest<HTMLElement>('.fav-col-tree-folder');
-            if (!folder) return;
-            const ownCb = folder.querySelector<HTMLInputElement>(':scope > .fav-col-tree-row input');
-            const allCbs = [...folder.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].filter(
-              c => c !== ownCb,
+            const label = document.createElement('label');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = true;
+            cb.dataset['pageUrl'] = nd.url;
+            attachCycleCheckbox(
+              cb,
+              li,
+              hasChildren,
+              () => (pgTreeUl?.contains(li) ? pgTreeUl : postTreeUl),
+              applyPageFilter,
+              updatePgParents,
             );
-            if (ownCb && allCbs.length) {
-              const all = allCbs.every(c => c.checked),
-                none = allCbs.every(c => !c.checked);
-              ownCb.checked = all;
-              ownCb.indeterminate = !all && !none;
-            }
-            updatePgParents(folder);
+            label.appendChild(cb);
+            label.append(` ${nd.title}`);
+            row.appendChild(label);
+            li.appendChild(row);
+            if (hasChildren) li.appendChild(renderPgNode(nd.children, compareFn));
+            ul.appendChild(li);
           }
+          return ul;
+        }
 
-          const built = renderPgNode(pgTree);
-          while (built.firstChild) pgTreeUl!.appendChild(built.firstChild);
-
-          if (postTreeUl) {
-            const builtPosts = renderPgNode(postTree, dateDesc);
-            while (builtPosts.firstChild) postTreeUl.appendChild(builtPosts.firstChild);
+        function updatePgParents(el: HTMLElement): void {
+          const folder = el.parentElement?.closest<HTMLElement>('.fav-col-tree-folder');
+          if (!folder) return;
+          const ownCb = folder.querySelector<HTMLInputElement>(':scope > .fav-col-tree-row input');
+          const allCbs = [...folder.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].filter(
+            c => c !== ownCb,
+          );
+          if (ownCb && allCbs.length) {
+            const all = allCbs.every(c => c.checked),
+              none = allCbs.every(c => !c.checked);
+            ownCb.checked = all;
+            ownCb.indeterminate = !all && !none;
           }
+          updatePgParents(folder);
+        }
 
-          pageTreeData = pgTree;
-          if (pageBrowseGrid) renderPageBrowseLevel(pageBrowsePath);
-        },
-      )
+        const built = renderPgNode(pgTree);
+        while (built.firstChild) pgTreeUl!.appendChild(built.firstChild);
+
+        if (postTreeUl) {
+          const builtPosts = renderPgNode(postTree, dateDesc);
+          while (builtPosts.firstChild) postTreeUl.appendChild(builtPosts.firstChild);
+        }
+
+        pageTreeData = pgTree;
+        if (pageBrowseGrid) renderPageBrowseLevel(pageBrowsePath);
+      })
       .catch(() => undefined);
   }
 
