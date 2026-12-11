@@ -39,7 +39,7 @@ const cfg = (over: Partial<FavConfig> = {}): FavConfig => ({
 const markup = `
 <div class="fav-wrap" id="${UID}">
   <div class="fav-searchbar"><div id="${UID}-searchbox"></div>
-    <input type="checkbox" id="${UID}-substr"></div>
+    <input type="checkbox" id="${UID}-substr"><input type="checkbox" id="${UID}-exact"></div>
   <input type="checkbox" id="${UID}-src-media" checked><input type="checkbox" id="${UID}-src-content" checked>
   <div id="${UID}-collection-filter"></div><div id="${UID}-page-filter"></div>
   <h3 class="fav-section-header" data-target="${UID}-filter-panel" data-collapse-mobile="1">Filters</h3>
@@ -740,5 +740,109 @@ describe('less common data', () => {
     expect(items[0].kind).toBeUndefined();
     expect(items[1]).toMatchObject({ caption: '', page: undefined });
     expect(items[2]).toMatchObject({ kind: 'pdf', page: undefined, isMatch: true });
+  });
+});
+
+describe('exact search', () => {
+  const lastQuery = (index: string) =>
+    queries.filter(q => q.indexUid === index && q.limit !== 1000 && q.limit !== 5000 && !q['facets']).at(-1)?.q;
+  const tick = (suffix: string, checked = true) => {
+    byId<HTMLInputElement>(suffix).checked = checked;
+    byId(suffix).dispatchEvent(new Event('change'));
+  };
+
+  it('sends each word as an exact phrase, keeping phrases already quoted', async () => {
+    await start(cfg());
+    tick('exact');
+    await type('patina  "hele zin" x"y');
+    await waitFor(() => lastQuery('media') !== undefined);
+    // A stray quote is dropped; an unclosed phrase becomes separate words.
+    expect(lastQuery('media')).toBe('"patina" "hele zin" "x" "y"');
+    expect(lastQuery('content')).toBe('"patina" "hele zin" "x" "y"');
+
+    await type('"" brief');
+    await waitFor(() => lastQuery('media') === '"brief"');
+
+    tick('exact', false);
+    await type('patina');
+    await waitFor(() => lastQuery('media') === 'patina');
+  });
+
+  it('sends an empty query for a lone quote', async () => {
+    await start(cfg());
+    tick('exact');
+    await type('"');
+    await waitFor(() => lastQuery('media') !== undefined);
+    expect(lastQuery('media')).toBe('');
+  });
+
+  it('works on a page with only one of the two options', async () => {
+    await start(cfg(), markup.replace(`<input type="checkbox" id="${UID}-exact">`, ''));
+    tick('substr');
+    await type('brief');
+    await waitFor(() => lastFilter('media') === 'text CONTAINS "brief"');
+
+    await start(cfg(), markup.replace(`<input type="checkbox" id="${UID}-substr">`, ''));
+    tick('exact');
+    await type('brief');
+    await waitFor(() => lastQuery('media') === '"brief"');
+  });
+
+  it('unticks word parts when exact is ticked, and the other way round', async () => {
+    await start(cfg());
+    tick('substr');
+    tick('exact');
+    expect(byId<HTMLInputElement>('substr').checked).toBe(false);
+    await type('brief');
+    await waitFor(() => lastQuery('media') === '"brief"');
+    expect(lastFilter('media')).toBe('');
+
+    tick('substr');
+    expect(byId<HTMLInputElement>('exact').checked).toBe(false);
+    await type('brieven');
+    await waitFor(() => lastQuery('media') === 'brieven');
+    expect(lastFilter('media')).toBe('text CONTAINS "brieven"');
+  });
+
+  it('looks for the exact words in the lightbox too', async () => {
+    lightboxHits = [hit({ id: 'l1', collection: 'boeken/deel1', page_number: 1, url: 'https://site.test/p1.jpg' })];
+    await start(cfg());
+    tick('exact');
+    await type('brief');
+    await waitFor(() => !!byId('hits-media').querySelector('a.fav-thumb'));
+    byId('hits-media').querySelector<HTMLAnchorElement>('a.fav-thumb')!.click();
+    await waitFor(() => lightbox.open.mock.calls.length === 2);
+    expect(queries.filter(q => q.limit === 5000).map(q => q.q)).toContain('"brief"');
+  });
+});
+
+describe('search field focus', () => {
+  it('puts the cursor in the search field on a computer', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({ matches: query === '(pointer: fine)' })),
+    );
+    await start(cfg());
+    await waitFor(() => !!searchInput());
+    expect(document.activeElement).toBe(searchInput());
+  });
+
+  it('leaves the focus alone on a phone, or when something else already has it', async () => {
+    await start(cfg());
+    await waitFor(() => !!searchInput());
+    expect(document.activeElement).not.toBe(searchInput());
+
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({ matches: query === '(pointer: fine)' })),
+    );
+    document.body.innerHTML = markup;
+    window.favInstances = [cfg()];
+    byId<HTMLInputElement>('refine-filter').focus();
+    vi.resetModules();
+    await import('../../src/ts/search');
+    await settle();
+    await waitFor(() => !!searchInput());
+    expect(document.activeElement).toBe(byId('refine-filter'));
   });
 });
