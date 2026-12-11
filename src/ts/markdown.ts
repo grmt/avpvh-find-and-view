@@ -3,7 +3,12 @@ import { marked } from 'marked';
 import { escapeHtml, highlightHtml, safeUrl } from './escape';
 
 export function renderMarkdown(src: string): string {
-  const fragment = DOMPurify.sanitize(marked.parse(src, { async: false }), { RETURN_DOM_FRAGMENT: true });
+  // DOMPurify returns no fragment where it cannot run (dompurify 3.5.1 types
+  // say so); show nothing rather than unsanitized HTML.
+  const fragment: DocumentFragment | null = DOMPurify.sanitize(marked.parse(src, { async: false }), {
+    RETURN_DOM_FRAGMENT: true,
+  });
+  if (!fragment) return '';
   fragment.querySelectorAll<HTMLElement>('[href], [src]').forEach(el => {
     for (const attr of ['href', 'src']) {
       if (!el.hasAttribute(attr)) continue;
