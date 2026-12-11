@@ -858,3 +858,69 @@ describe('search field focus', () => {
     expect(document.activeElement).toBe(byId('refine-filter'));
   });
 });
+
+describe('page cards', () => {
+  it('shows a page picture, else a miniature of the page, else a page icon', async () => {
+    contentDocsResponse = [
+      {
+        id: 'p1',
+        title: 'Over ons',
+        url: 'https://site.test/over/',
+        type: 'page',
+        thumb_url: 'https://site.test/over.jpg',
+      },
+      {
+        id: 'p2',
+        title: 'Contact',
+        url: 'https://site.test/contact/',
+        type: 'page',
+        _formatted: { text: ' Bel ons <b>op</b> ' },
+      },
+      { id: 'p3', title: 'Leeg', url: 'https://site.test/leeg/', type: 'page', _formatted: { text: '   ' } },
+      {
+        id: 'p4',
+        title: '',
+        url: 'https://site.test/2023-verslag/',
+        type: 'page',
+        _formatted: { text: 'Het verslag' },
+      },
+      {
+        id: 'p5',
+        title: 'Gevaar',
+        url: 'https://site.test/gevaar/',
+        type: 'page',
+        thumb_url: 'javascript:alert(1)',
+        _formatted: { text: 'Gewone tekst' },
+      },
+    ];
+    await start(cfg({ browseMode: true }));
+    await waitFor(() => !!byId('page-browse-grid').querySelector('.fav-col-card'));
+
+    const request = queries.find(q => q.indexUid === 'content' && q.limit === 1000)!;
+    expect(request['attributesToRetrieve']).toContain('thumb_url');
+    expect(request['attributesToRetrieve']).not.toContain('text');
+    expect(request).toMatchObject({ attributesToCrop: ['text'], cropLength: 40 });
+
+    const thumb = (name: string) =>
+      [...byId('page-browse-grid').querySelectorAll<HTMLElement>('.fav-col-card')]
+        .find(c => c.querySelector('.fav-col-label')!.textContent === name)!
+        .querySelector<HTMLElement>('.fav-col-thumb')!;
+
+    expect(thumb('Over ons').querySelector('img')!.getAttribute('src')).toBe('https://site.test/over.jpg');
+    expect(thumb('Over ons').classList.contains('fav-col-page')).toBe(false);
+
+    const contact = thumb('Contact');
+    expect(contact.classList.contains('fav-col-page')).toBe(true);
+    expect(contact.querySelector('.fav-page-preview strong')!.textContent).toBe('Contact');
+    expect(contact.querySelector('.fav-page-preview p')!.textContent).toBe('Bel ons <b>op</b>');
+    expect(contact.querySelector('b')).toBeNull();
+
+    expect(thumb('Leeg').querySelector('svg.fav-page-icon')).not.toBeNull();
+    expect(thumb('2023 Verslag').querySelector('.fav-page-preview p')!.textContent).toBe('Het verslag');
+
+    const unsafe = thumb('Gevaar');
+    expect(unsafe.querySelector('img')).toBeNull();
+    expect(unsafe.classList.contains('fav-col-page')).toBe(true);
+    expect(unsafe.querySelector('.fav-page-preview p')!.textContent).toBe('Gewone tekst');
+  });
+});

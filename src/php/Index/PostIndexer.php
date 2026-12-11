@@ -43,11 +43,30 @@ final class PostIndexer {
 			text:        $own_text,
 			collection:  $collection,
 			url:         get_permalink( $post ) ?: '',
-			thumb_url:   (string) get_the_post_thumbnail_url( $post, 'medium' ),
+			thumb_url:   self::thumb_url( $post ),
 			file:        null,
 			tags:        $tags,
 			date:        get_the_date( 'Y-m-d', $post ) ?: null,
 			page_number: null,
 		);
+	}
+
+	/**
+	 * The picture for the post's card: its featured image, else the first
+	 * image in its content. A WordPress image (class wp-image-<id>) uses the
+	 * medium size from the media library; any other image its own src, if
+	 * that is an http(s) URL. Empty when there is none.
+	 */
+	private static function thumb_url( \WP_Post $post ): string {
+		$featured = (string) get_the_post_thumbnail_url( $post, 'medium' );
+		if ( $featured !== '' ) return $featured;
+		if ( preg_match( '/<img\b[^>]*>/i', $post->post_content, $img ) !== 1 ) return '';
+		if ( preg_match( '/\bwp-image-(\d+)\b/', $img[0], $id ) === 1 ) {
+			$url = wp_get_attachment_image_url( (int) $id[1], 'medium' );
+			if ( is_string( $url ) && $url !== '' ) return $url;
+		}
+		if ( preg_match( '/\ssrc\s*=\s*(["\'])(.*?)\1/i', $img[0], $src ) !== 1 ) return '';
+		$url = html_entity_decode( $src[2], ENT_QUOTES | ENT_HTML5 );
+		return preg_match( '#^https?://[^\s"<>]+$#i', $url ) === 1 ? $url : '';
 	}
 }

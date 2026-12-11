@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.92
+Stable tag: 0.1.94
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,10 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.94 =
+* Page cards in the page overview show the page's picture (its featured image, else the first image in its content), or else a miniature of the page with its title and first lines. Re-index the pages (`wp fav index`) to pick up the pictures.
+* Page cards no longer take the theme's link colour and underline.
 
 = 0.1.92 =
 * The icon on a card without a picture (a page, a text-only collection) is sized to the card instead of to its text.
