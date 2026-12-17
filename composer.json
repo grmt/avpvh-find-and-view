@@ -41,7 +41,7 @@
     },
     "require-dev": {
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
-        "humbug/php-scoper": "^0.18",
+        "humbug/php-scoper": "^0.19",
         "phan/phan": "^6.0",
         "phpmd/phpmd": "^3.0",
         "phpstan/phpstan": "^2.0",
