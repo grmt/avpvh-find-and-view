@@ -1,6 +1,6 @@
 {
     "name": "avpvh/find-and-view",
-    "description": "Find and view photos, archaeological finds, and scanned documents stored in Google Drive",
+    "description": "Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch",
     "type": "wordpress-plugin",
     "license": "MIT",
     "authors": [

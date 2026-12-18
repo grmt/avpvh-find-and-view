@@ -41,7 +41,7 @@ function parseContains(q: string): string {
 }
 
 // Exact search: each word in double quotes, which Meilisearch matches as a
-// phrase, without typos or prefixes ("patina" no longer finds "pagina").
+// phrase, without typos or prefixes ("kaart" no longer finds "kaars").
 // A phrase the user already quoted stays as it is.
 export function exactQuery(q: string): string {
   return (q.match(/"[^"]*"|[^\s"]+/g) ?? [])

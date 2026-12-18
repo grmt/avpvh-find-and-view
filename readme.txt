@@ -8,7 +8,7 @@ Stable tag: 0.1.94
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
-Find and view photos, archaeological finds, and scanned documents, powered by Meilisearch.
+Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch.
 
 == Description ==
 
@@ -45,7 +45,7 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 * Build: rebuilt with the updated dependencies (dompurify 3.5.1, marked 18.4, vite 8.4.1).
 
 = 0.1.88 =
-* New: an "Exact" option on the search page finds only the words as typed, without spelling variants ("patina" no longer finds "pagina").
+* New: an "Exact" option on the search page finds only the words as typed, without spelling variants ("kaart" no longer finds "kaars").
 * The search field is larger and more prominent, gets the cursor when the page opens on a computer, and the folder filter is labelled as such.
 
 = 0.1.87 =
