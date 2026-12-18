@@ -58,11 +58,11 @@ jobs:
         run: |
           npm run build
 
-      # The same files deploy.sh puts on the server.
+      # The same files deploy.sh puts on the server, translations included.
       - name: "Assemble plugin"
         run: |
           mkdir -p build/avpvh-find-and-view/src
-          cp -r avpvh-find-and-view.php readme.txt dist vendor build/avpvh-find-and-view/
+          cp -r avpvh-find-and-view.php readme.txt dist languages vendor build/avpvh-find-and-view/
           cp -r src/php build/avpvh-find-and-view/src/
 
       - name: "Upload artifact"
