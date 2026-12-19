@@ -766,18 +766,18 @@ describe('exact search', () => {
   it('sends each word as an exact phrase, keeping phrases already quoted', async () => {
     await start(cfg());
     tick('exact');
-    await type('patina  "hele zin" x"y');
+    await type('kaart  "hele zin" x"y');
     await waitFor(() => lastQuery('media') !== undefined);
     // A stray quote is dropped; an unclosed phrase becomes separate words.
-    expect(lastQuery('media')).toBe('"patina" "hele zin" "x" "y"');
-    expect(lastQuery('content')).toBe('"patina" "hele zin" "x" "y"');
+    expect(lastQuery('media')).toBe('"kaart" "hele zin" "x" "y"');
+    expect(lastQuery('content')).toBe('"kaart" "hele zin" "x" "y"');
 
     await type('"" brief');
     await waitFor(() => lastQuery('media') === '"brief"');
 
     tick('exact', false);
-    await type('patina');
-    await waitFor(() => lastQuery('media') === 'patina');
+    await type('kaart');
+    await waitFor(() => lastQuery('media') === 'kaart');
   });
 
   it('sends an empty query for a lone quote', async () => {

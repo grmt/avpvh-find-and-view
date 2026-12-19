@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: avpvh-find-and-view\n"
-"PO-Revision-Date: 2026-11-09 00:00+0100\n"
+"PO-Revision-Date: 2026-12-18 00:00+0100\n"
 "Last-Translator: grmt\n"
 "Language-Team: Dutch\n"
 "Language: nl_NL\n"
@@ -16,5 +16,5 @@ msgid "AV-PvH Find and View"
 msgstr "AV-PvH Zoeken & Bekijken"
 
 #. Plugin header
-msgid "Find and view photos, archaeological finds, and scanned documents, powered by Meilisearch."
-msgstr "Zoek en bekijk foto’s, archeologische vondsten en gescande documenten, met Meilisearch als zoekmachine."
+msgid "Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch."
+msgstr "Zoek en bekijk gescande documenten, foto’s, pdf’s, spreadsheets en webpagina’s en berichten, met Meilisearch als zoekmachine."

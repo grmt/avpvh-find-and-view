@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:  AV-PvH Find and View
- * Description:  Find and view photos, archaeological finds, and scanned documents, powered by Meilisearch.
+ * Description:  Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch.
  * Version:      0.1.94
  * Author:       grmt
  * Author URI:   https://github.com/grmt/avpvh-find-and-view

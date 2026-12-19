@@ -70,11 +70,11 @@ final class FindAndViewShortcode {
 			<div class="fav-searchbar">
 				<div class="fav-searchbox" id="<?php echo esc_attr( $uid ); ?>-searchbox"></div>
 				<div class="fav-search-options">
-					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Ook delen van woorden: ‘atin’ vindt ook ‘patina’.', 'avpvh-find-and-view' ); ?>">
+					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Ook delen van woorden: ‘aart’ vindt ook ‘kaart’.', 'avpvh-find-and-view' ); ?>">
 						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-substr">
 						<?php esc_html_e( 'Woorddelen', 'avpvh-find-and-view' ); ?>
 					</label>
-					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Alleen precies de getypte woorden, zonder spelfouten: ‘patina’ vindt dan geen ‘pagina’.', 'avpvh-find-and-view' ); ?>">
+					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Alleen precies de getypte woorden, zonder spelfouten: ‘kaart’ vindt dan geen ‘kaars’.', 'avpvh-find-and-view' ); ?>">
 						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-exact">
 						<?php esc_html_e( 'Exact', 'avpvh-find-and-view' ); ?>
 					</label>

@@ -5,7 +5,7 @@ Shared working notes for agents in this repository.
 ## Project
 
 - WordPress plugin: `AVPVH Find and View`
-- Purpose: search and browse photos, archaeological finds, and scanned documents with Meilisearch
+- Purpose: search and browse scanned documents, photos, PDFs, spreadsheets, and web pages and posts with Meilisearch
 - Bootstrap file: [`avpvh-find-and-view.php`](avpvh-find-and-view.php)
 
 ## Key Areas

@@ -1,6 +1,6 @@
 # AVPVH Find and View
 
-WordPress plugin for searching and browsing photos, archaeological finds, and scanned documents using Meilisearch.
+WordPress plugin for searching and browsing scanned documents, photos, PDFs, spreadsheets, and web pages and posts using Meilisearch.
 
 ## What It Does
 
