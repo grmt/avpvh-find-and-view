@@ -127,7 +127,9 @@ function answer(query: Query): Record<string, unknown> {
       : lightboxHits;
     return { ...base, hits };
   }
-  const hits = query.q ? (query.indexUid === 'media' ? [...mediaHits, ...extraMediaHits] : contentHits) : [];
+  // A word-part search sends its text as a CONTAINS filter, with an empty query.
+  const searched = query.q || JSON.stringify(query.filter ?? '').includes('CONTAINS');
+  const hits = searched ? (query.indexUid === 'media' ? [...mediaHits, ...extraMediaHits] : contentHits) : [];
   return {
     ...base,
     hits,
@@ -812,8 +814,57 @@ describe('exact search', () => {
     tick('substr');
     expect(byId<HTMLInputElement>('exact').checked).toBe(false);
     await type('brieven');
-    await waitFor(() => lastQuery('media') === 'brieven');
-    expect(lastFilter('media')).toBe('text CONTAINS "brieven"');
+    // Word parts: only the filter carries the text, the query stays empty.
+    await waitFor(() => lastFilter('media') === 'text CONTAINS "brieven"');
+    expect(lastQuery('media')).toBe('');
+  });
+
+  it('keeps a minus (leave this word out) outside the quotes', async () => {
+    await start(cfg());
+    tick('exact');
+    await type('kaart -kaars -"oude kaart" - x');
+    await waitFor(() => lastQuery('media') !== undefined);
+    expect(lastQuery('media')).toBe('"kaart" -"kaars" -"oude kaart" "x"');
+  });
+
+  it('searches word parts in pages too, together with the page filter', async () => {
+    await start(cfg());
+    await waitFor(() => !!treeLabel('Contact'));
+    tick('substr');
+    await type('cijfers');
+    await waitFor(() => lastFilter('content') === 'text CONTAINS "cijfers"');
+    expect(lastQuery('content')).toBe('');
+
+    toggle('Contact');
+    await waitFor(() => String(lastFilter('content')).includes(') AND (text CONTAINS "cijfers")'));
+    expect(String(lastFilter('content'))).toMatch(/^\(url = .*\) AND \(text CONTAINS "cijfers"\)$/);
+  });
+
+  it('requires every word, and sends nothing for an empty search', async () => {
+    await start(cfg());
+    await type('cijfers holding');
+    await waitFor(() => lastQuery('media') === 'cijfers holding');
+    const query = queries.filter(q => q.indexUid === 'media' && q.q === 'cijfers holding').at(-1)!;
+    expect(query['matchingStrategy']).toBe('all');
+
+    queries.length = 0;
+    await type('');
+    await settle();
+    expect(queries.filter(q => q.limit !== 1000 && !q['facets'])).toHaveLength(0);
+  });
+
+  it('marks the word-part matches in the lightbox', async () => {
+    lightboxHits = [hit({ id: 'l1', collection: 'boeken/deel1', page_number: 1, url: 'https://site.test/p1.jpg' })];
+    await start(cfg());
+    tick('substr');
+    await type('brief');
+    await waitFor(() => !!byId('hits-media').querySelector('a.fav-thumb'));
+    byId('hits-media').querySelector<HTMLAnchorElement>('a.fav-thumb')!.click();
+    await waitFor(() => lightbox.open.mock.calls.length === 2);
+    const match = queries.filter(q => q.limit === 5000).find(q => String(q.filter).includes('CONTAINS'))!;
+    expect(match.q).toBe('');
+    expect(match.filter).toBe('(collection = "boeken/deel1") AND (text CONTAINS "brief")');
+    expect(match['matchingStrategy']).toBeUndefined();
   });
 
   it('looks for the exact words in the lightbox too', async () => {

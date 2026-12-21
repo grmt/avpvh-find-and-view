@@ -42,20 +42,31 @@ function parseContains(q: string): string {
 
 // Exact search: each word in double quotes, which Meilisearch matches as a
 // phrase, without typos or prefixes ("kaart" no longer finds "kaars").
-// A phrase the user already quoted stays as it is.
+// A phrase the user already quoted stays as it is, and a leading minus
+// (leave this word out) stays outside the quotes: -kaart becomes -"kaart".
 export function exactQuery(q: string): string {
-  return (q.match(/"[^"]*"|[^\s"]+/g) ?? [])
-    .filter(token => token !== '""')
-    .map(token => (token.startsWith('"') ? token : `"${token}"`))
+  return (q.match(/-?"[^"]*"|[^\s"]+/g) ?? [])
+    .map(token => {
+      const minus = token.startsWith('-') ? '-' : '';
+      const word = token.slice(minus.length);
+      if (!word || word === '""') return '';
+      return minus + (word.startsWith('"') ? word : `"${word}"`);
+    })
+    .filter(Boolean)
     .join(' ');
 }
 
-function buildFilter(collectionFilter: string | null, substringMode: boolean, query: string): string {
-  const colPart = collectionFilter ?? '';
-  if (!substringMode) return colPart;
-  const subPart = query ? parseContains(query) : '';
-  if (colPart && subPart) return `(${colPart}) AND (${subPart})`;
-  return colPart || subPart;
+// Both filters, when there are two; either one alone otherwise.
+function andFilters(a: string, b: string): string {
+  if (a && b) return `(${a}) AND (${b})`;
+  return a || b;
+}
+
+// Word parts: the search text becomes a filter (text CONTAINS …), so that
+// "cijfers" also finds "jaarcijfers". The text is then not also sent as an
+// ordinary query, which matches whole words only and would narrow it down.
+function buildFilter(baseFilter: string | null, substringMode: boolean, query: string): string {
+  return andFilters(baseFilter ?? '', substringMode && query ? parseContains(query) : '');
 }
 
 function hitToHtml(hit: MeiliHit, withLink: boolean): string {
@@ -125,15 +136,23 @@ function initInstance(cfg: FavConfig): void {
 
   let substringMode = false;
   let exactMode = false;
+  // What Meilisearch gets as the query: word parts go in the filter, so no query.
+  const meiliQuery = (typed: string): string => {
+    if (substringMode) return '';
+    return exactMode ? exactQuery(typed) : typed;
+  };
   let collectionFilter: string | null = null;
   let pageFilter: string | null = null;
   let pageTreeData: Record<string, PgNode> | null = null;
   let pageBrowsePath: string[] = [];
   let activePageUrls: Set<string> | null = null;
 
+  // Every word must match (matchingStrategy "all"); by default Meilisearch
+  // drops words from the end of the query when that finds more. An empty
+  // query is answered below, so placeholder search only serves word parts.
   const { searchClient: baseClient } = instantMeiliSearch(cfg.meiliUrl, cfg.meiliKey, {
-    placeholderSearch: false,
-    meiliSearchParams: { highlightPreTag: '<em>', highlightPostTag: '</em>' },
+    placeholderSearch: true,
+    meiliSearchParams: { highlightPreTag: '<em>', highlightPostTag: '</em>', matchingStrategy: 'all' },
     ...(cfg.searchProxy ? { httpClient: proxyHttpClient(cfg) } : {}),
   });
 
@@ -160,16 +179,16 @@ function initInstance(cfg: FavConfig): void {
     search: (requests: SearchRequests) => {
       const sbInput = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
       const q = sbInput?.value.trim() ?? '';
-      if (cfg.browseMode && !q) return emptyResults(requests);
+      if (!q) return emptyResults(requests);
       const filtered: SearchRequests = requests.map(req => {
         const filter =
           req.indexName === cfg.mediaIndex
             ? buildFilter(collectionFilter, substringMode, q)
             : req.indexName === cfg.contentIndex
-              ? (pageFilter ?? '')
+              ? buildFilter(pageFilter, substringMode, q)
               : '';
-        const query = exactMode && req.params?.query ? { query: exactQuery(req.params.query) } : {};
-        return { ...req, params: { ...req.params, ...query, filters: filter } };
+        const query = meiliQuery(q);
+        return { ...req, params: { ...req.params, query, filters: filter } };
       });
       // InstantSearch types searchClient as a union of client shapes, so search()
       // only accepts the intersection of their arguments; call the array form.
@@ -909,12 +928,15 @@ function initInstance(cfg: FavConfig): void {
       const sbEl = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
       // A hit to click means the searchBox widget has rendered.
       const typed = sbEl!.value.trim();
-      const q = exactMode && typed ? exactQuery(typed) : typed;
+      // The matches: the same search as the results list, within this collection.
+      const q = meiliQuery(typed);
+      const matchFilter = substringMode && typed ? parseContains(typed) : '';
 
-      const fetchHits = (query: string, highlight: boolean): Promise<{ hits?: MeiliHit[] }> =>
+      const fetchHits = (query: string, highlight: boolean, extraFilter = ''): Promise<{ hits?: MeiliHit[] }> =>
         searchIndex(cfg, cfg.mediaIndex, {
           q: query,
-          filter: `collection = ${quoteFilter(collection)}`,
+          filter: andFilters(`collection = ${quoteFilter(collection)}`, extraFilter),
+          ...(query ? { matchingStrategy: 'all' } : {}),
           limit: 5000,
           attributesToRetrieve: [
             'id',
@@ -934,7 +956,8 @@ function initInstance(cfg: FavConfig): void {
       // Fetch every page of the document (so the lightbox can browse page by
       // page, not just through matches) plus a separate query for the actual
       // search matches (for highlighting + "next search result" jumps).
-      Promise.all([fetchHits('', false), q ? fetchHits(q, true) : Promise.resolve({ hits: [] })])
+      const matches = q || matchFilter ? fetchHits(q, true, matchFilter) : Promise.resolve({ hits: [] });
+      Promise.all([fetchHits('', false), matches])
         .then(([allData, matchData]) => {
           const allHits = (allData.hits ?? []).filter(h => h.url);
           allHits.sort(compareHitOrder);

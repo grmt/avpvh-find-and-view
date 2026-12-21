@@ -86,7 +86,11 @@ namespace {
 		public array $docs = [];
 		public int $add_calls = 0;
 		public function updateFilterableAttributes( array $args ): void {}
-		public function updateSettings( array $args ): void {}
+		public array $settings = [];
+		public function updateSettings( array $args ): void {
+			if ( $GLOBALS['meili_down'] ?? false ) throw new RuntimeException( 'Meilisearch unreachable' );
+			$this->settings = $args;
+		}
 		public function addDocuments( array $docs ): array {
 			$this->add_calls++;
 			foreach ( $docs as $doc ) $this->docs[$doc['id']] = $doc;
@@ -137,7 +141,8 @@ namespace {
 	function has_shortcode( string $content, string $tag ): bool { return preg_match( '/\[' . preg_quote( $tag, '/' ) . '(?:\s|\])/', $content ) === 1; }
 	function wp_parse_args( array $a, array $b ): array { return array_merge( $b, $a ); }
 	function wp_parse_url( string $url, int $component = -1 ): mixed { return parse_url( $url, $component ); }
-	function get_option( string $name, mixed $fallback = null ): array { return $GLOBALS['options']; }
+	function get_option( string $name, mixed $fallback = null ): mixed { return $name === 'fav_settings' ? $GLOBALS['options'] : ( $GLOBALS['wp_options'][$name] ?? $fallback ); }
+	function update_option( string $name, mixed $value, bool $autoload = true ): bool { $GLOBALS['wp_options'][$name] = $value; return true; }
 	function is_wp_error( mixed $value ): bool { return $value instanceof WP_Error; }
 	function wp_upload_dir(): array { return ['basedir' => $GLOBALS['tmp'], 'baseurl' => 'https://site.invalid/uploads']; }
 	function wp_mkdir_p( string $dir ): bool { return is_dir( $dir ) || mkdir( $dir, 0777, true ); }
@@ -222,11 +227,36 @@ namespace {
 	mkdir( $tmp );
 	ini_set( 'error_log', "$tmp/error.log" );
 	define( 'ABSPATH', $tmp . '/wp/' );
+	define( 'AVPVH_FAV_VERSION', '9.9.9' );
+	$GLOBALS['wp_options'] = [];
 	try {
 		require dirname( __DIR__ ) . '/src/php/class-main.php';
 		\Avpvh\FindAndView\Main::boot();
+		// After an update the content index settings are applied once, in the background.
+		check( isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Index settings not scheduled after an update' );
+		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		$content_settings = ( new Meilisearch\Client( '', '' ) )->index( Settings::content_index() )->settings;
+		check( in_array( 'text', $content_settings['filterableAttributes'] ?? [], true ), 'Word parts not filterable in the content index' );
+		check( ( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
+		// A failed attempt is retried later and not remembered; a pending retry is not doubled.
+		unset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] );
+		$meili_down = true;
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		$retry_at = $scheduled[SyncQueue::SETTINGS_ACTION] ?? 0;
+		check( $retry_at >= time() + SyncQueue::PURGE_RETRY - 5, 'Failed index settings were not retried later' );
+		check( ! isset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ), 'Failed index settings remembered as applied' );
+		SyncQueue::schedule_index_settings();
+		check( $scheduled[SyncQueue::SETTINGS_ACTION] === $retry_at, 'Pending index settings job was scheduled twice' );
+		$meili_down = false;
+		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		$early_cache_hooks = $actions['template_redirect'][0] ?? [];
 		check( count( $early_cache_hooks ) === 1, 'Cache protection hook missing before template output' );
+		$saved_actions = $actions;
+		\Avpvh\FindAndView\Main::boot();
+		check( ! isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Index settings rescheduled for the same version' );
+		$actions = $saved_actions;
 		$protect_cache = $early_cache_hooks[0];
 		$options['require_login'] = false;
 		$queried_post = new WP_Post();

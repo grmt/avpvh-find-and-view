@@ -40,5 +40,10 @@ final class Main {
 
 		IndexCommand::register();
 		EcliIndexCommand::register();
+
+		// After an update, bring the index settings up to date once.
+		if ( Settings::admin_key() !== '' && get_option( SyncQueue::SETTINGS_VERSION_OPTION ) !== AVPVH_FAV_VERSION ) {
+			SyncQueue::schedule_index_settings();
+		}
 	}
 }
