@@ -136,6 +136,11 @@ function initInstance(cfg: FavConfig): void {
 
   let substringMode = false;
   let exactMode = false;
+  // What Meilisearch gets as the query: word parts go in the filter, so no query.
+  const meiliQuery = (typed: string): string => {
+    if (substringMode) return '';
+    return exactMode ? exactQuery(typed) : typed;
+  };
   let collectionFilter: string | null = null;
   let pageFilter: string | null = null;
   let pageTreeData: Record<string, PgNode> | null = null;
@@ -182,7 +187,7 @@ function initInstance(cfg: FavConfig): void {
             : req.indexName === cfg.contentIndex
               ? buildFilter(pageFilter, substringMode, q)
               : '';
-        const query = substringMode ? '' : exactMode ? exactQuery(q) : q;
+        const query = meiliQuery(q);
         return { ...req, params: { ...req.params, query, filters: filter } };
       });
       // InstantSearch types searchClient as a union of client shapes, so search()
@@ -924,7 +929,7 @@ function initInstance(cfg: FavConfig): void {
       // A hit to click means the searchBox widget has rendered.
       const typed = sbEl!.value.trim();
       // The matches: the same search as the results list, within this collection.
-      const q = substringMode ? '' : exactMode ? exactQuery(typed) : typed;
+      const q = meiliQuery(typed);
       const matchFilter = substringMode && typed ? parseContains(typed) : '';
 
       const fetchHits = (query: string, highlight: boolean, extraFilter = ''): Promise<{ hits?: MeiliHit[] }> =>
