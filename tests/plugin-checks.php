@@ -87,7 +87,10 @@ namespace {
 		public int $add_calls = 0;
 		public function updateFilterableAttributes( array $args ): void {}
 		public array $settings = [];
-		public function updateSettings( array $args ): void { $this->settings = $args; }
+		public function updateSettings( array $args ): void {
+			if ( $GLOBALS['meili_down'] ?? false ) throw new RuntimeException( 'Meilisearch unreachable' );
+			$this->settings = $args;
+		}
 		public function addDocuments( array $docs ): array {
 			$this->add_calls++;
 			foreach ( $docs as $doc ) $this->docs[$doc['id']] = $doc;
@@ -236,6 +239,18 @@ namespace {
 		$content_settings = ( new Meilisearch\Client( '', '' ) )->index( Settings::content_index() )->settings;
 		check( in_array( 'text', $content_settings['filterableAttributes'] ?? [], true ), 'Word parts not filterable in the content index' );
 		check( ( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
+		// A failed attempt is retried later and not remembered; a pending retry is not doubled.
+		unset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] );
+		$meili_down = true;
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		$retry_at = $scheduled[SyncQueue::SETTINGS_ACTION] ?? 0;
+		check( $retry_at >= time() + SyncQueue::PURGE_RETRY - 5, 'Failed index settings were not retried later' );
+		check( ! isset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ), 'Failed index settings remembered as applied' );
+		SyncQueue::schedule_index_settings();
+		check( $scheduled[SyncQueue::SETTINGS_ACTION] === $retry_at, 'Pending index settings job was scheduled twice' );
+		$meili_down = false;
+		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		$early_cache_hooks = $actions['template_redirect'][0] ?? [];
 		check( count( $early_cache_hooks ) === 1, 'Cache protection hook missing before template output' );
 		$saved_actions = $actions;
