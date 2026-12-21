@@ -225,7 +225,7 @@ namespace {
 	ini_set( 'error_log', "$tmp/error.log" );
 	define( 'ABSPATH', $tmp . '/wp/' );
 	define( 'AVPVH_FAV_VERSION', '9.9.9' );
-	$wp_options = [];
+	$GLOBALS['wp_options'] = [];
 	try {
 		require dirname( __DIR__ ) . '/src/php/class-main.php';
 		\Avpvh\FindAndView\Main::boot();
@@ -235,7 +235,7 @@ namespace {
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		$content_settings = ( new Meilisearch\Client( '', '' ) )->index( Settings::content_index() )->settings;
 		check( in_array( 'text', $content_settings['filterableAttributes'] ?? [], true ), 'Word parts not filterable in the content index' );
-		check( ( $wp_options[SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
+		check( ( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
 		$early_cache_hooks = $actions['template_redirect'][0] ?? [];
 		check( count( $early_cache_hooks ) === 1, 'Cache protection hook missing before template output' );
 		$saved_actions = $actions;
