@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.94
+Stable tag: 0.1.95
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,13 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.95 =
+* Search: every word must match. Before, Meilisearch dropped words from the end of the query when that found more, so a second word hardly narrowed the results.
+* Fix: with "Woorddelen" on, the search text is only used as a word-part filter. It was also sent as an ordinary whole-word query, which made a word-part search find fewer results instead of more.
+* "Woorddelen" now works for pages and posts too, not only for documents. Note: Meilisearch checks word parts only in about the first 450 characters of a text.
+* Fix: with "Exact" on, -word (leave this word out) works again.
+* After an update, the plugin applies the index settings a new version needs by itself, in the background; no manual reindex is needed for that.
 
 = 0.1.94 =
 * Page cards in the page overview show the page's picture (its featured image, else the first image in its content), or else a miniature of the page with its title and first lines. Re-index the pages (`wp fav index`) to pick up the pictures.

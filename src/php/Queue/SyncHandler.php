@@ -29,6 +29,16 @@ final class SyncHandler {
 		};
 	}
 
+	/** Apply the content index settings once per plugin version, retrying on failure. */
+	public static function handle_index_settings(): void {
+		try {
+			IndexCommand::ensure_content_settings();
+			update_option( SyncQueue::SETTINGS_VERSION_OPTION, AVPVH_FAV_VERSION, false );
+		} catch ( \Throwable ) {
+			SyncQueue::schedule_index_settings( SyncQueue::PURGE_RETRY );
+		}
+	}
+
 	/** Keep retrying until protected content is out of the index. */
 	public static function handle_purge_protected(): void {
 		try {
