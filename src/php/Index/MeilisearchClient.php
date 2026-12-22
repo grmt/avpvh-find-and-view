@@ -65,7 +65,9 @@ final class MeilisearchClient {
 			$this->client->getIndex( $index );
 			return true;
 		} catch ( \Meilisearch\Exceptions\ApiException $e ) {
-			if ( $e->httpStatus === 404 ) return false;
+			if ( $e->httpStatus === 404 ) {
+				return false;
+			}
 			throw $e;
 		}
 	}

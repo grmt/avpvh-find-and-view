@@ -109,19 +109,29 @@ final class SearchProxy {
 	 * repeats the text, so it is not sent on to the browser.
 	 */
 	private static function without_word_parts( mixed $body ): mixed {
-		if ( ! is_array( $body ) || ! is_array( $body['results'] ?? null ) ) return $body;
+		if ( ! is_array( $body ) || ! is_array( $body['results'] ?? null ) ) {
+			return $body;
+		}
 		foreach ( $body['results'] as &$result ) {
-			if ( ! is_array( $result['hits'] ?? null ) ) continue;
-			foreach ( $result['hits'] as &$hit ) {
-				if ( ! is_array( $hit ) ) continue;
-				unset( $hit['parts'] );
-				if ( is_array( $hit['_formatted'] ?? null ) ) unset( $hit['_formatted']['parts'] );
-				if ( is_array( $hit['_matchesPosition'] ?? null ) ) unset( $hit['_matchesPosition']['parts'] );
+			if ( is_array( $result['hits'] ?? null ) ) {
+				$result['hits'] = array_map( self::hit_without_word_parts( ... ), $result['hits'] );
 			}
-			unset( $hit );
 		}
 		unset( $result );
 		return $body;
+	}
+
+	private static function hit_without_word_parts( mixed $hit ): mixed {
+		if ( ! is_array( $hit ) ) {
+			return $hit;
+		}
+		unset( $hit['parts'] );
+		foreach ( [ '_formatted', '_matchesPosition' ] as $key ) {
+			if ( is_array( $hit[ $key ] ?? null ) ) {
+				unset( $hit[ $key ]['parts'] );
+			}
+		}
+		return $hit;
 	}
 
 	private static function invalid(): \WP_Error {

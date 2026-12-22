@@ -20,7 +20,9 @@ final class WordParts {
 	/** @return list<string> Empty when the whole text fits in one filterable value. */
 	public static function of( string $text ): array {
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? $text );
-		if ( strlen( $text ) <= self::MAX_BYTES ) return [];
+		if ( strlen( $text ) <= self::MAX_BYTES ) {
+			return [];
+		}
 
 		$words = [];
 		foreach ( explode( ' ', $text ) as $word ) {
@@ -29,7 +31,9 @@ final class WordParts {
 				$words[] = $cut;
 				$word    = substr( $word, strlen( $cut ) );
 			}
-			if ( $word !== '' ) $words[] = $word;
+			if ( $word !== '' ) {
+				$words[] = $word;
+			}
 		}
 
 		$parts = [];
@@ -43,7 +47,9 @@ final class WordParts {
 				$end++;
 			}
 			$parts[] = implode( ' ', array_slice( $words, $start, $end - $start ) );
-			if ( $end >= $count ) return $parts;
+			if ( $end >= $count ) {
+				return $parts;
+			}
 
 			// Step back over the last words of this piece, up to OVERLAP_BYTES.
 			$next = $end;
@@ -64,7 +70,9 @@ final class WordParts {
 	 * @return array<string, mixed>
 	 */
 	public static function add( array $doc ): array {
-		if ( is_string( $doc['text'] ?? null ) ) $doc['parts'] = self::of( $doc['text'] );
+		if ( is_string( $doc['text'] ?? null ) ) {
+			$doc['parts'] = self::of( $doc['text'] );
+		}
 		return $doc;
 	}
 }

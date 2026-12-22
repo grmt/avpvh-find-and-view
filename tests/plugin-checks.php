@@ -19,6 +19,7 @@ namespace Meilisearch {
 		public function __construct( string $url, string $key ) {}
 		public function index( string $name ): \FakeIndex { return self::$indexes[$name] ??= new \FakeIndex(); }
 		public function getIndex( string $name ): \FakeIndex {
+			if ( $GLOBALS['meili_down'] ?? false ) throw new Exceptions\ApiException( 'Unavailable', 503 );
 			if ( ! isset( self::$indexes[$name] ) ) throw new Exceptions\ApiException( 'Index not found', 404 );
 			return self::$indexes[$name];
 		}
@@ -257,6 +258,11 @@ namespace {
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		check( Meilisearch\Client::$indexes[Settings::media_index()]->settings === ['filterableAttributes' => IndexCommand::MEDIA_FILTERABLE], 'Word parts not filterable in the media index' );
 		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
+		$meili_down = true;
+		$down_error = null;
+		try { ( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ) )->index_exists( Settings::media_index() ); } catch ( Meilisearch\Exceptions\ApiException $e ) { $down_error = $e->httpStatus; }
+		check( $down_error === 503, 'Unreachable Meilisearch taken for a missing media index' );
+		$meili_down = false;
 		check( ( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
 		// A failed attempt is retried later and not remembered; a pending retry is not doubled.
 		unset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] );
@@ -375,6 +381,11 @@ namespace {
 			foreach ( ['doc_search', 'doc_save', 'apply_index_settings'] as $method ) check( is_wp_error( $tree->$method( new WP_REST_Request( ['index' => $bad, 'id' => '1', 'text' => 'test'] ) ) ), "Invalid index accepted by $method" );
 		}
 		check( $http === [], 'Rejected requests reached Meilisearch' );
+		$long_edit = str_repeat( 'bewerkte tekst ', 60 );
+		$tree->doc_save( new WP_REST_Request( ['index' => Settings::media_index(), 'id' => 'p1', 'text' => $long_edit] ) );
+		$saved = json_decode( end( $http )[1]['body'], true )[0] ?? [];
+		check( $saved['parts'] === WordParts::of( $long_edit ) && $saved['parts'] !== [], 'Edited text saved without its word parts' );
+		$http = [];
 		$tree->index_stats();
 		check( count( $http ) === 3, 'Stats enumerated other tenants' );
 		foreach ( $http as [$url, $args] ) {
