@@ -16,18 +16,18 @@ final class Years {
 	const MIN = 1800;
 
 	public static function of( array $doc ): ?int {
-		$date = $doc['date'] ?? null;
-		if ( is_string( $date ) && preg_match( '/^(\d{4})-/', $date, $m ) === 1 && self::plausible( (int) $m[1] ) ) {
-			return (int) $m[1];
-		}
-		if ( is_int( $doc['year'] ?? null ) && self::plausible( $doc['year'] ) ) {
-			return $doc['year'];
-		}
-		$places = array_reverse( explode( '/', (string) ( $doc['collection'] ?? '' ) ) );
+		$date       = $doc['date'] ?? null;
+		$candidates = [
+			is_string( $date ) && preg_match( '/^(\d{4})-/', $date, $m ) === 1 ? (int) $m[1] : null,
+			is_int( $doc['year'] ?? null ) ? $doc['year'] : null,
+		];
+		$places   = array_reverse( explode( '/', (string) ( $doc['collection'] ?? '' ) ) );
 		$places[] = (string) ( $doc['title'] ?? '' );
 		foreach ( $places as $place ) {
-			$year = self::in_text( $place );
-			if ( $year !== null ) {
+			$candidates[] = self::in_text( $place );
+		}
+		foreach ( $candidates as $year ) {
+			if ( $year !== null && self::plausible( $year ) ) {
 				return $year;
 			}
 		}

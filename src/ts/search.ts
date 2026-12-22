@@ -203,8 +203,8 @@ function initInstance(cfg: FavConfig): void {
       if (!q) return emptyResults(requests);
       const years = cfg.years ? yearFilter(yearFrom?.value ?? '', yearTo?.value ?? '') : '';
       const newest = cfg.years && !!newestCb?.checked;
+      // Only the media and content indexes are searched here.
       const filtered: SearchRequests = requests.map(req => {
-        const own = req.indexName === cfg.mediaIndex || req.indexName === cfg.contentIndex;
         const filter =
           req.indexName === cfg.mediaIndex
             ? buildFilter(collectionFilter, substringMode, q, cfg.wordParts)
@@ -212,9 +212,8 @@ function initInstance(cfg: FavConfig): void {
               ? buildFilter(pageFilter, substringMode, q, cfg.wordParts)
               : '';
         const query = meiliQuery(q);
-        const indexName = own && newest ? req.indexName + NEWEST_FIRST : req.indexName;
-        const filters = own ? andFilters(filter, years) : filter;
-        return { ...req, indexName, params: { ...req.params, query, filters } };
+        const indexName = newest ? req.indexName + NEWEST_FIRST : req.indexName;
+        return { ...req, indexName, params: { ...req.params, query, filters: andFilters(filter, years) } };
       });
       // InstantSearch types searchClient as a union of client shapes, so search()
       // only accepts the intersection of their arguments; call the array form.

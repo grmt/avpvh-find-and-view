@@ -326,6 +326,13 @@ describe('search results', () => {
     await waitFor(() => !!byId('hits-media').querySelector('.ais-Hits-item'));
   });
 
+  it('searches without a year range when the page has no year fields', async () => {
+    await start(cfg({ years: true }), markup.replace(/<input id="fav-1-year-(from|to)">/g, ''));
+    await type('brief');
+    await waitFor(() => queries.some(q => q.indexUid === 'media' && q.q === 'brief'));
+    expect(lastFilter('media')).toBe('');
+  });
+
   it('leaves out years when the indexes cannot use them', async () => {
     await start(cfg({ years: false }));
     await setYear('year-from', '2015');
