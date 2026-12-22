@@ -4,6 +4,7 @@ namespace Avpvh\FindAndView\Admin;
 
 use Avpvh\FindAndView\Access\ScanEditPermission;
 use Avpvh\FindAndView\CLI\IndexCommand;
+use Avpvh\FindAndView\Index\MeilisearchClient;
 use Avpvh\FindAndView\Index\WordParts;
 use Avpvh\FindAndView\Index\XlsxIndexer;
 use Avpvh\FindAndView\Ocr\DocumentAiClient;
@@ -441,8 +442,11 @@ final class TreeController {
 
 		try {
 
-			// This call replaces the whole list; see IndexCommand::MEDIA_FILTERABLE.
-			$index->updateFilterableAttributes( IndexCommand::MEDIA_FILTERABLE );
+			// Add what this plugin filters on, keeping what another indexer
+			// of this index may filter on (Meilisearch replaces the list).
+			$filterable = $index->getFilterableAttributes();
+			$wanted     = MeilisearchClient::with_entries( $filterable, IndexCommand::MEDIA_FILTERABLE );
+			if ( $wanted !== $filterable ) $index->updateFilterableAttributes( $wanted );
 
 			$docs = [];
 			$it   = self::scan_iterator( $root );

@@ -54,9 +54,42 @@ final class MeilisearchClient {
 		$this->client->index( $index )->deleteAllDocuments();
 	}
 
+	/**
+	 * Make sure the index has these settings. A list setting (filterable or
+	 * sortable attributes) only gains the missing entries: an index can be
+	 * shared with another indexer that filters on fields of its own, and
+	 * Meilisearch replaces a list as a whole. Nothing is sent when nothing
+	 * is missing, since a changed list makes Meilisearch reindex the facets.
+	 */
 	public function ensure_settings( string $index, array $settings ): void {
 		$this->validate_index( $index );
-		$this->client->index( $index )->updateSettings( $settings );
+		$handle  = $this->client->index( $index );
+		$current = $this->index_exists( $index ) ? $handle->getSettings() : [];
+		$update  = [];
+		foreach ( $settings as $name => $value ) {
+			if ( is_array( $value ) && array_is_list( $value ) ) {
+				$merged = self::with_entries( (array) ( $current[ $name ] ?? [] ), $value );
+				if ( $merged !== ( $current[ $name ] ?? [] ) ) $update[ $name ] = $merged;
+			} elseif ( ( $current[ $name ] ?? null ) !== $value ) {
+				$update[ $name ] = $value;
+			}
+		}
+		if ( $update !== [] ) $handle->updateSettings( $update );
+	}
+
+	/**
+	 * The current list with the wanted entries appended that it lacks.
+	 *
+	 * @param list<mixed>  $current
+	 * @param list<string> $wanted
+	 * @return list<mixed>
+	 */
+	public static function with_entries( array $current, array $wanted ): array {
+		$current = array_values( $current );
+		foreach ( $wanted as $entry ) {
+			if ( ! in_array( $entry, $current, true ) ) $current[] = $entry;
+		}
+		return $current;
 	}
 
 	public function index_exists( string $index ): bool {

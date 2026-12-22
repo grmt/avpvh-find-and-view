@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.96
+Stable tag: 0.1.97
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,9 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.97 =
+* Fix: applying the index settings (after an update, and when reindexing scans) replaced the whole list of filterable fields. On a media index that another indexer also uses, that removed the fields that indexer filters on. The plugin now only adds the fields it needs, and sends nothing when they are already there.
 
 = 0.1.96 =
 * "Woorddelen" now finds word parts anywhere in a long text, not only in its first 450 or so characters. Each document also stores its text in short, overlapping pieces (the `parts` field), which the word-part filter checks too. The search proxy leaves this field out of the results it sends to the browser.
