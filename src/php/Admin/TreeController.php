@@ -6,6 +6,7 @@ use Avpvh\FindAndView\Access\ScanEditPermission;
 use Avpvh\FindAndView\CLI\IndexCommand;
 use Avpvh\FindAndView\Index\MeilisearchClient;
 use Avpvh\FindAndView\Index\WordParts;
+use Avpvh\FindAndView\Index\Years;
 use Avpvh\FindAndView\Index\XlsxIndexer;
 use Avpvh\FindAndView\Ocr\DocumentAiClient;
 use Avpvh\FindAndView\Ocr\TesseractClient;
@@ -442,13 +443,11 @@ final class TreeController {
 
 		try {
 
-			// Add what this plugin filters on, keeping what another indexer
-			// of this index may filter on (Meilisearch replaces the list).
-			$filterable = $index->getFilterableAttributes();
-			$wanted     = MeilisearchClient::with_entries( $filterable, IndexCommand::MEDIA_FILTERABLE );
-			if ( $wanted !== $filterable ) {
-				$index->updateFilterableAttributes( $wanted );
-			}
+			// Add what this plugin filters and sorts on, keeping what another
+			// indexer of this index may use (see ensure_settings).
+			$meili = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
+			$meili->ensure_settings( Settings::media_index(), IndexCommand::MEDIA_SETTINGS );
+			$meili->sort_first( Settings::media_index() );
 
 			$docs = [];
 			$it   = self::scan_iterator( $root );
@@ -1198,7 +1197,7 @@ final class TreeController {
 			$title .= sprintf( ' (deel %d/%d)', (int) $part_matches[1], (int) $part_matches[2] );
 		}
 
-		return WordParts::add( [
+		return WordParts::add( Years::add( [
 			'id'          => self::sanitize_id( str_replace( '/', '__', $collection ) . '__' . $label ),
 			'type'        => 'scan',
 			'title'       => $title,
@@ -1211,7 +1210,7 @@ final class TreeController {
 			'thumb_url'   => $has_image ? $base_url . '/' . $collection . '/' . $asset : null,
 			'tags'        => self::collection_tags( $collection ),
 			'date'        => self::source_date( $label, $is_chat ),
-		] );
+		] ) );
 	}
 
 	/**
@@ -1351,14 +1350,14 @@ final class TreeController {
 				foreach ( $old_cols[ $map['old'] ] as $doc ) {
 					$label      = 'page_' . str_pad( (string) $doc['page_number'], strlen( (string) $map['pages'] ) > 2 ? 3 : 2, '0', STR_PAD_LEFT );
 					$new_id     = self::sanitize_id( str_replace( '/', '__', $map['new'] ) . '__' . $label );
-					$new_docs[] = WordParts::add( array_merge( $doc, [
+					$new_docs[] = WordParts::add( Years::add( array_merge( $doc, [
 						'id'         => $new_id,
 						'collection' => $map['new'],
 						'title'      => $map['new'],
 						'tags'       => $tags,
 						'url'        => $base_url . '/' . $map['new'] . '/' . $label . '.png',
 						'thumb_url'  => $base_url . '/' . $map['new'] . '/' . $label . '.png',
-					] ) );
+					] ) ) );
 					$deleted[] = $doc['id'];
 				}
 

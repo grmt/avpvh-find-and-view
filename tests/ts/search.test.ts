@@ -24,6 +24,7 @@ const cfg = (over: Partial<FavConfig> = {}): FavConfig => ({
   mediaIndex: 'media',
   contentIndex: 'content',
   wordParts: false,
+  years: false,
   perPage: 10,
   snippetLen: 30,
   showMedia: true,
@@ -40,7 +41,8 @@ const cfg = (over: Partial<FavConfig> = {}): FavConfig => ({
 const markup = `
 <div class="fav-wrap" id="${UID}">
   <div class="fav-searchbar"><div id="${UID}-searchbox"></div>
-    <input type="checkbox" id="${UID}-substr"><input type="checkbox" id="${UID}-exact"></div>
+    <input type="checkbox" id="${UID}-substr"><input type="checkbox" id="${UID}-exact">
+    <input id="${UID}-year-from"><input id="${UID}-year-to"><input type="checkbox" id="${UID}-newest"></div>
   <input type="checkbox" id="${UID}-src-media" checked><input type="checkbox" id="${UID}-src-content" checked>
   <div id="${UID}-collection-filter"></div><div id="${UID}-page-filter"></div>
   <h3 class="fav-section-header" data-target="${UID}-filter-panel" data-collapse-mobile="1">Filters</h3>
@@ -279,6 +281,59 @@ describe('search results', () => {
       '(text CONTAINS "brief" OR parts CONTAINS "brief") AND NOT (text CONTAINS "kaart" OR parts CONTAINS "kaart")';
     expect(lastFilter('media')).toBe(expected);
     expect(String(lastFilter('content'))).toContain(expected);
+  });
+
+  const lastSort = (index: string) =>
+    queries.filter(q => q.indexUid === index && q.limit !== 1000 && q.limit !== 5000 && !q['facets']).at(-1)?.['sort'];
+  const setYear = async (suffix: string, value: string) => {
+    byId<HTMLInputElement>(suffix).value = value;
+    byId(suffix).dispatchEvent(new Event('input'));
+    await settle();
+  };
+
+  it('filters on a year range, once a field holds a whole year', async () => {
+    await start(cfg({ years: true }));
+    await type('brief');
+    await setYear('year-from', '19');
+    expect(lastFilter('media')).toBe('');
+    await setYear('year-from', '2015');
+    await waitFor(() => lastFilter('media') === 'year >= 2015');
+    await setYear('year-to', '1990');
+    await waitFor(() => lastFilter('content') === 'year >= 1990 AND year <= 2015');
+    expect(lastFilter('media')).toBe('year >= 1990 AND year <= 2015');
+    await setYear('year-from', '');
+    await waitFor(() => lastFilter('media') === 'year <= 1990');
+  });
+
+  it('combines the year range with other filters', async () => {
+    await start(cfg({ years: true }));
+    byId<HTMLInputElement>('substr').checked = true;
+    byId('substr').dispatchEvent(new Event('change'));
+    await setYear('year-to', '2000');
+    await type('brief');
+    await waitFor(() => lastFilter('media') !== undefined);
+    expect(lastFilter('media')).toBe('(text CONTAINS "brief") AND (year <= 2000)');
+  });
+
+  it('sorts newest first', async () => {
+    await start(cfg({ years: true }));
+    await type('brief');
+    byId<HTMLInputElement>('newest').checked = true;
+    byId('newest').dispatchEvent(new Event('change'));
+    await waitFor(() => Array.isArray(lastSort('media')));
+    expect(lastSort('media')).toEqual(['year:desc', 'date:desc']);
+    expect(lastSort('content')).toEqual(['year:desc', 'date:desc']);
+    await waitFor(() => !!byId('hits-media').querySelector('.ais-Hits-item'));
+  });
+
+  it('leaves out years when the indexes cannot use them', async () => {
+    await start(cfg({ years: false }));
+    await setYear('year-from', '2015');
+    byId<HTMLInputElement>('newest').checked = true;
+    await type('brief');
+    await waitFor(() => queries.some(q => q.indexUid === 'media' && q.q === 'brief'));
+    expect(lastFilter('media')).toBe('');
+    expect(lastSort('media')).toBeUndefined();
   });
 
   it.each([

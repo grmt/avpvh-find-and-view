@@ -44,6 +44,7 @@ final class FindAndViewShortcode {
 		$browse_mode  = $atts['browse_mode']  === 'true';
 		$can_edit = ScanEditPermission::check();
 		$private = Settings::private_search();
+		$features = IndexCommand::search_features();
 		$indexes = array_merge( $show_media ? [ Settings::media_index() ] : [], $show_content ? [ Settings::content_index() ] : [] );
 
 		self::$instances[] = [
@@ -53,8 +54,9 @@ final class FindAndViewShortcode {
 			'searchProxy'  => $private ? SearchProxy::config( $indexes ) : null,
 			'mediaIndex'   => Settings::media_index(),
 			'contentIndex' => Settings::content_index(),
-			// Filter on word parts only while the indexes allow it.
-			'wordParts'    => IndexCommand::word_parts_ready(),
+			// Word parts and years only while the indexes allow them.
+			'wordParts'    => $features['wordParts'],
+			'years'        => $features['years'],
 			'perPage'      => (int) $atts['per_page'],
 			'snippetLen'   => (int) $atts['snippet_len'],
 			'showMedia'    => $show_media,
@@ -81,6 +83,20 @@ final class FindAndViewShortcode {
 						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-exact">
 						<?php esc_html_e( 'Exact', 'avpvh-find-and-view' ); ?>
 					</label>
+					<?php if ( $features['years'] ): ?>
+					<span class="fav-year-range" title="<?php esc_attr_e( 'Alleen resultaten uit deze jaren. Resultaten zonder bekend jaar vallen dan weg.', 'avpvh-find-and-view' ); ?>">
+						<label for="<?php echo esc_attr( $uid ); ?>-year-from"><?php esc_html_e( 'Jaar', 'avpvh-find-and-view' ); ?></label>
+						<input type="text" inputmode="numeric" maxlength="4" size="4" id="<?php echo esc_attr( $uid ); ?>-year-from"
+							placeholder="<?php esc_attr_e( 'van', 'avpvh-find-and-view' ); ?>" aria-label="<?php esc_attr_e( 'Vanaf jaar', 'avpvh-find-and-view' ); ?>">
+						–
+						<input type="text" inputmode="numeric" maxlength="4" size="4" id="<?php echo esc_attr( $uid ); ?>-year-to"
+							placeholder="<?php esc_attr_e( 't/m', 'avpvh-find-and-view' ); ?>" aria-label="<?php esc_attr_e( 'Tot en met jaar', 'avpvh-find-and-view' ); ?>">
+					</span>
+					<label class="fav-source-toggle" title="<?php esc_attr_e( 'Het nieuwste jaar bovenaan; resultaten zonder bekend jaar onderaan.', 'avpvh-find-and-view' ); ?>">
+						<input type="checkbox" id="<?php echo esc_attr( $uid ); ?>-newest">
+						<?php esc_html_e( 'Nieuwste eerst', 'avpvh-find-and-view' ); ?>
+					</label>
+					<?php endif; ?>
 				</div>
 			</div>
 

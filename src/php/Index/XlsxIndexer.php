@@ -53,7 +53,7 @@ final class XlsxIndexer {
 					$last_row   = (int) array_key_last( $chunk );
 					$collection = implode( '/', array_filter( [ $rel_dir, $book, $sheet['name'] ], static fn( string $part ): bool => $part !== '' ) );
 					$label      = 'sheet_' . ( $sheet_index + 1 ) . '_part_' . ( $chunk_index + 1 );
-					$docs[]     = WordParts::add( [
+					$docs[]     = WordParts::add( Years::add( [
 						'id'          => self::sanitize_id( str_replace( '/', '__', $collection ) . '__' . $label ),
 						'type'        => 'spreadsheet',
 						'title'       => sprintf( '%s - %s (rows %d-%d)', $book, $sheet['name'], $first_row, $last_row ),
@@ -66,7 +66,7 @@ final class XlsxIndexer {
 						'thumb_url'   => null,
 						'tags'        => self::collection_tags( $collection ),
 						'date'        => null,
-					] );
+					] ) );
 				}
 			}
 

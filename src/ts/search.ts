@@ -60,6 +60,20 @@ export function exactQuery(q: string): string {
     .join(' ');
 }
 
+// The year range as a filter. A field counts once it holds four digits, so
+// typing "19" filters nothing yet; the two years may be given either way round.
+export function yearFilter(from: string, to: string): string {
+  const year = (value: string): number | null => (/^\d{4}$/.test(value.trim()) ? Number(value.trim()) : null);
+  let low = year(from);
+  let high = year(to);
+  if (low !== null && high !== null && low > high) [low, high] = [high, low];
+  return [low === null ? '' : `year >= ${low}`, high === null ? '' : `year <= ${high}`].filter(Boolean).join(' AND ');
+}
+
+// "Nieuwste eerst": instant-meilisearch reads the sort from the index name.
+// Newest year first, then the newest date within it; no year goes last.
+const NEWEST_FIRST = ':year:desc,date:desc';
+
 // Both filters, when there are two; either one alone otherwise.
 function andFilters(a: string, b: string): string {
   if (a && b) return `(${a}) AND (${b})`;
@@ -147,6 +161,9 @@ function initInstance(cfg: FavConfig): void {
   };
   let collectionFilter: string | null = null;
   let pageFilter: string | null = null;
+  const yearFrom = document.getElementById(`${cfg.uid}-year-from`) as HTMLInputElement | null;
+  const yearTo = document.getElementById(`${cfg.uid}-year-to`) as HTMLInputElement | null;
+  const newestCb = document.getElementById(`${cfg.uid}-newest`) as HTMLInputElement | null;
   let pageTreeData: Record<string, PgNode> | null = null;
   let pageBrowsePath: string[] = [];
   let activePageUrls: Set<string> | null = null;
@@ -184,7 +201,10 @@ function initInstance(cfg: FavConfig): void {
       const sbInput = root.querySelector<HTMLInputElement>('.ais-SearchBox-input');
       const q = sbInput?.value.trim() ?? '';
       if (!q) return emptyResults(requests);
+      const years = cfg.years ? yearFilter(yearFrom?.value ?? '', yearTo?.value ?? '') : '';
+      const newest = cfg.years && !!newestCb?.checked;
       const filtered: SearchRequests = requests.map(req => {
+        const own = req.indexName === cfg.mediaIndex || req.indexName === cfg.contentIndex;
         const filter =
           req.indexName === cfg.mediaIndex
             ? buildFilter(collectionFilter, substringMode, q, cfg.wordParts)
@@ -192,7 +212,9 @@ function initInstance(cfg: FavConfig): void {
               ? buildFilter(pageFilter, substringMode, q, cfg.wordParts)
               : '';
         const query = meiliQuery(q);
-        return { ...req, params: { ...req.params, query, filters: filter } };
+        const indexName = own && newest ? req.indexName + NEWEST_FIRST : req.indexName;
+        const filters = own ? andFilters(filter, years) : filter;
+        return { ...req, indexName, params: { ...req.params, query, filters } };
       });
       // InstantSearch types searchClient as a union of client shapes, so search()
       // only accepts the intersection of their arguments; call the array form.
@@ -778,6 +800,18 @@ function initInstance(cfg: FavConfig): void {
     if (exactCb.checked && substrCb) substrCb.checked = false;
     setSearchMode();
   });
+
+  // Year range and order: search again once a field is empty or a whole year.
+  const refresh = (): void => {
+    search.mainIndex.getHelper()?.search();
+  };
+  [yearFrom, yearTo].forEach(field =>
+    field?.addEventListener('input', () => {
+      const value = field.value.trim();
+      if (value === '' || /^\d{4}$/.test(value)) refresh();
+    }),
+  );
+  newestCb?.addEventListener('change', refresh);
 
   // Collection tree from facets
   if (colTreeUl) {

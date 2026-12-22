@@ -106,6 +106,14 @@ namespace {
 		public function updateFilterableAttributes( array $args ): void { $this->updateSettings( ['filterableAttributes' => $args] ); }
 		public function getFilterableAttributes(): array { return $this->settings['filterableAttributes'] ?? []; }
 		public function getSettings(): array { return $this->settings; }
+		public function getRankingRules(): array { return $this->settings['rankingRules'] ?? ['words', 'typo', 'proximity', 'attributeRank', 'sort', 'wordPosition', 'exactness']; }
+		public function updateRankingRules( array $rules ): void { $this->updateSettings( ['rankingRules' => $rules] ); }
+		public int $partial_updates = 0;
+		public function updateDocuments( array $docs ): array {
+			$this->partial_updates++;
+			foreach ( $docs as $doc ) $this->docs[$doc['id']] = array_merge( $this->docs[$doc['id']] ?? [], $doc );
+			return ['taskUid' => 1];
+		}
 		public function updateSettings( array $args ): void {
 			if ( $GLOBALS['meili_down'] ?? false ) throw new RuntimeException( 'Meilisearch unreachable' );
 			$this->settings_updates++;
@@ -262,7 +270,8 @@ namespace {
 		check( ! isset( Meilisearch\Client::$indexes[Settings::media_index()] ), 'Index settings created a media index on a site without one' );
 		( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
-		check( Meilisearch\Client::$indexes[Settings::media_index()]->settings === ['filterableAttributes' => IndexCommand::MEDIA_FILTERABLE], 'Word parts not filterable in the media index' );
+		check( Meilisearch\Client::$indexes[Settings::media_index()]->settings === IndexCommand::MEDIA_SETTINGS + ['rankingRules' => ['sort', 'words', 'typo', 'proximity', 'attributeRank', 'wordPosition', 'exactness']], 'Media index settings not applied, or the sort rule not put first' );
+		check( ( $content_settings['sortableAttributes'] ?? [] ) === ['date', 'year'] && in_array( 'year', $content_settings['filterableAttributes'], true ), 'Year not filterable and sortable in the content index' );
 		// A media index shared with another indexer keeps that indexer's filters.
 		$shared = ( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
 		$shared->settings = ['filterableAttributes' => ['type', 'year', 'author', 'text']];
@@ -296,32 +305,66 @@ namespace {
 		$meili_down = false;
 		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
-		// Searches filter on word parts only while the indexes still allow it.
-		check( IndexCommand::word_parts_ready(), 'Word parts not used while the indexes filter on them' );
+		// Searches use word parts and years only while the indexes still allow them.
+		$all_on = ['wordParts' => true, 'years' => true];
+		check( IndexCommand::search_features() === $all_on, 'Word parts or years not used while the indexes allow them' );
 		$content = Meilisearch\Client::$indexes[Settings::content_index()];
 		$content->settings['filterableAttributes'] = ['url', 'type', 'date', 'text']; // another indexer replaced the list
-		check( IndexCommand::word_parts_ready(), 'Cached word parts answer not used' );
-		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
-		check( ! IndexCommand::word_parts_ready(), 'Word parts used after another indexer removed the field' );
-		check( isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Removed word parts field not put back' );
+		check( IndexCommand::search_features() === $all_on, 'Cached search features not used' );
+		unset( $GLOBALS['transients'][IndexCommand::FEATURES_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		check( IndexCommand::search_features() === ['wordParts' => false, 'years' => false], 'Word parts or years used after another indexer removed the fields' );
+		check( isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Removed fields not put back' );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
-		check( in_array( 'parts', $content->settings['filterableAttributes'], true ) && IndexCommand::word_parts_ready(), 'Word parts not used again after the settings job' );
+		check( in_array( 'parts', $content->settings['filterableAttributes'], true ) && IndexCommand::search_features() === $all_on, 'Search features not used again after the settings job' );
 		$media_parts = ( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
-		$media_parts->settings['filterableAttributes'] = ['collection', 'text'];
-		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
-		check( ! IndexCommand::word_parts_ready(), 'Word parts used while the media index lacks the field' );
+		$media_parts->settings['filterableAttributes'] = ['collection', 'text', 'year'];
+		$media_parts->settings['sortableAttributes'] = ['year', 'date'];
+		unset( $GLOBALS['transients'][IndexCommand::FEATURES_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		check( IndexCommand::search_features() === ['wordParts' => false, 'years' => true], 'Word parts used while the media index lacks the field' );
+		$media_parts->settings['sortableAttributes'] = ['year'];
+		unset( $GLOBALS['transients'][IndexCommand::FEATURES_TRANSIENT] );
+		check( IndexCommand::search_features()['years'] === false, 'Years used while the media index cannot sort on date' );
 		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
-		check( ! ( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ) )->filters_on( Settings::media_index(), 'parts' ), 'Missing index taken to filter on a field' );
+		check( ( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ) )->settings_of( Settings::media_index() ) === null, 'Missing index has settings' );
 		Meilisearch\Client::$indexes[Settings::media_index()] = $media_parts;
-		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		unset( $GLOBALS['transients'][IndexCommand::FEATURES_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
 		$meili_down = true;
-		check( ! IndexCommand::word_parts_ready() && ! isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Word parts used, or settings job scheduled, while Meilisearch was down' );
+		check( IndexCommand::search_features() === ['wordParts' => false, 'years' => false] && ! isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Search features used, or settings job scheduled, while Meilisearch was down' );
 		$meili_down = false;
-		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT] );
+		unset( $GLOBALS['transients'][IndexCommand::FEATURES_TRANSIENT] );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		$GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] = '0.0.1';
-		check( ! IndexCommand::word_parts_ready(), 'Word parts used before this version\'s settings were applied' );
+		check( IndexCommand::search_features() === ['wordParts' => false, 'years' => false], 'Search features used before this version\'s settings were applied' );
 		$GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] = AVPVH_FAV_VERSION;
+		// A sort rule that is already first is left alone.
+		$rules_before = $media_parts->settings_updates;
+		( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ) )->sort_first( Settings::media_index() );
+		check( $media_parts->settings_updates === $rules_before, 'Ranking rules sent again with sort already first' );
+		// Years: from the date, a year the document has, else the collection path (deepest first) or title.
+		$this_year = (int) gmdate( 'Y' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['date' => '2019-05-01T10:00:00', 'collection' => 'a/1990'] ) === 2019, 'Year not taken from the date' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['date' => null, 'year' => 2002, 'collection' => 'a/1990'] ) === 2002, 'Year of another indexer not kept' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['collection' => '2001/verslag-1996-04_1997-01'] ) === 1996, 'Year not taken from the deepest folder first' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['collection' => 'archief/stukken', 'title' => 'Brief 1987'] ) === 1987, 'Year not taken from the title' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['collection' => 'SU10081286/Producties-01-06', 'title' => 'nummer 12019'] ) === null, 'Year found inside a longer number' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['date' => ( $this_year + 5 ) . '-01-01', 'year' => 1700, 'collection' => 'map ' . ( $this_year + 3 ) . ' en 1950'] ) === 1950, 'Implausible year used' );
+		// Missing years are filled in, without touching a year a document has.
+		$media_parts->docs = [
+			'dated'  => ['id' => 'dated', 'date' => '2010-03-05', 'collection' => 'mail', 'text' => 'x'],
+			'folder' => ['id' => 'folder', 'collection' => 'verslagen/2015', 'text' => 'y'],
+			'kept'   => ['id' => 'kept', 'year' => 2002, 'date' => '2003-01-01', 'collection' => 'z'],
+			'none'   => ['id' => 'none', 'collection' => 'losse', 'year' => null],
+		];
+		$filled = IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() );
+		check( $filled === 2 && $media_parts->docs['dated']['year'] === 2010 && $media_parts->docs['folder']['year'] === 2015 && $media_parts->docs['folder']['text'] === 'y', 'Missing years not filled in, or other fields lost' );
+		check( $media_parts->docs['kept']['year'] === 2002 && $media_parts->docs['none']['year'] === null, 'Existing or unknown year changed' );
+		$partial_before = $media_parts->partial_updates;
+		check( IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() ) === 0 && $media_parts->partial_updates === $partial_before, 'Years filled in again' );
+		// The settings job fills them in too.
+		$media_parts->docs['late'] = ['id' => 'late', 'collection' => 'nieuwsbrief-1999', 'text' => 'z'];
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		check( $media_parts->docs['late']['year'] === 1999, 'Settings job did not fill in years' );
+		$media_parts->docs = [];
 		// Long texts are also stored in short, overlapping pieces for the word-part filter.
 		check( WordParts::of( 'Korte tekst' ) === [], 'Short text split into word parts' );
 		$words = [];
@@ -343,6 +386,8 @@ namespace {
 		$item = new \Avpvh\FindAndView\Index\IndexItem( 'p1', 'post', 'Titel', $long, 'Berichten', 'https://example.invalid/p1', '', null, [], null, null );
 		check( ( $item->to_document()['parts'] ?? null ) === $parts, 'Indexed post lacks its word parts' );
 		check( WordParts::add( ['id' => 'x', 'text' => 'kort'] )['parts'] === [], 'Shortened text keeps old word parts' );
+		$dated = new \Avpvh\FindAndView\Index\IndexItem( 'p2', 'post', 'Titel', 'tekst', 'Berichten', 'https://example.invalid/p2', '', null, [], '2024-03-05', null );
+		check( $dated->to_document()['year'] === 2024, 'Indexed post lacks its year' );
 		$early_cache_hooks = $actions['template_redirect'][0] ?? [];
 		check( count( $early_cache_hooks ) === 1, 'Cache protection hook missing before template output' );
 		$saved_actions = $actions;
@@ -399,6 +444,8 @@ namespace {
 		check( ! isset( $index->docs['stale_deleted'] ), 'Stale deleted document retained' );
 		check( $index->settings['filterableAttributes'] === ['year', 'collection', 'page_number', 'type', 'text', 'parts', 'tags'], 'Reindexing scans dropped the filters of another indexer' );
 		check( array_filter( $index->docs, static fn( array $d ): bool => ! is_array( $d['parts'] ?? null ) ) === [], 'Scan page indexed without word parts' );
+		check( array_filter( $index->docs, static fn( array $d ): bool => ! array_key_exists( 'year', $d ) ) === [], 'Scan page indexed without a year field' );
+		check( ( $index->settings['sortableAttributes'] ?? [] ) === ['year', 'date'] && ( $index->settings['rankingRules'][0] ?? '' ) === 'sort', 'Reindexing scans did not make year sortable or put sort first' );
 		check( $tree->delete_scan_page( new WP_REST_Request( ['collection' => 'parent/book1', 'page_number' => 1] ) ) instanceof WP_REST_Response, 'Delete failed' );
 		check( $index->docs === [], 'Deleted page was immediately reindexed' );
 
@@ -432,6 +479,7 @@ namespace {
 		$remapped = $tree->remap_index( new WP_REST_Request( ['dry_run' => false] ) );
 		$new_doc  = array_values( array_filter( $index->docs, static fn( array $d ): bool => ( $d['collection'] ?? '' ) === 'archief/deel 7' ) )[0] ?? [];
 		check( $remapped instanceof WP_REST_Response && ! isset( $index->docs['old_deel'] ) && ( $new_doc['parts'] ?? [] ) === WordParts::of( $remap_text ), 'Renamed collection lost its word parts' );
+		check( array_key_exists( 'year', $new_doc ), 'Renamed collection lacks a year field' );
 		unset( $index->docs[ $new_doc['id'] ?? '' ] );
 		unlink( "$tmp/scans/archief/deel 7/page_01.png" );
 		rmdir( "$tmp/scans/archief/deel 7" );

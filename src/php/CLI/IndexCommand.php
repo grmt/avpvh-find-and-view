@@ -5,6 +5,7 @@ namespace Avpvh\FindAndView\CLI;
 use Avpvh\FindAndView\Index\MeilisearchClient;
 use Avpvh\FindAndView\Index\PdfIndexer;
 use Avpvh\FindAndView\Index\PostIndexer;
+use Avpvh\FindAndView\Index\Years;
 use Avpvh\FindAndView\Queue\SyncQueue;
 use Avpvh\FindAndView\Settings;
 
@@ -13,63 +14,127 @@ final class IndexCommand {
 	 * The page/post filter tree (search.ts) filters by exact url, and the
 	 * "Woorddelen" option by text CONTAINS … OR parts CONTAINS … (see
 	 * WordParts), so these must be filterable: Meilisearch rejects a query
-	 * that filters on anything else.
+	 * that filters on anything else. The year filter and "Nieuwste eerst"
+	 * use year (see Years) and date.
 	 */
 	const CONTENT_SETTINGS = [
-		'filterableAttributes' => [ 'url', 'type', 'date', 'text', 'parts' ],
-		'sortableAttributes'   => [ 'date' ],
+		'filterableAttributes' => [ 'url', 'type', 'date', 'text', 'parts', 'year' ],
+		'sortableAttributes'   => [ 'date', 'year' ],
 	];
 
 	/**
-	 * The media index: collection tree, page order, type, tags and word parts.
-	 * An external indexer that writes scan pages to this index should add the
-	 * same fields, and add to the list rather than replace it.
+	 * The media index: collection tree, page order, type, tags, word parts
+	 * and year. An external indexer that writes scan pages to this index
+	 * should add the same fields, and add to the list rather than replace it.
 	 */
-	const MEDIA_FILTERABLE = [ 'collection', 'page_number', 'type', 'text', 'parts', 'tags' ];
+	const MEDIA_FILTERABLE = [ 'collection', 'page_number', 'type', 'text', 'parts', 'tags', 'year' ];
+	const MEDIA_SETTINGS   = [
+		'filterableAttributes' => self::MEDIA_FILTERABLE,
+		'sortableAttributes'   => [ 'year', 'date' ],
+	];
 
 	/**
-	 * Apply the filter settings to the content index, and to the media index
-	 * when it exists (this must not create one on a site without media).
+	 * Apply the settings to the content index, and to the media index when
+	 * it exists (this must not create one on a site without media).
 	 */
 	public static function ensure_index_settings(): void {
 		$client = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
 		$client->ensure_settings( Settings::content_index(), self::CONTENT_SETTINGS );
+		$client->sort_first( Settings::content_index() );
 		if ( $client->index_exists( Settings::media_index() ) ) {
-			$client->ensure_settings( Settings::media_index(), [ 'filterableAttributes' => self::MEDIA_FILTERABLE ] );
+			$client->ensure_settings( Settings::media_index(), self::MEDIA_SETTINGS );
+			$client->sort_first( Settings::media_index() );
 		}
 	}
 
-	/** Caches word_parts_ready(): '1' or '0'. */
-	const WORD_PARTS_TRANSIENT = 'fav_word_parts_ready';
+	/**
+	 * Give documents that lack a year one where it can be found (see
+	 * Years): those written before the plugin had the field, and those of
+	 * another indexer. A year a document already has is kept.
+	 *
+	 * @return int The number of documents updated.
+	 */
+	public static function fill_years( MeilisearchClient $client, string $index ): int {
+		$updates = [];
+		foreach ( $client->fetch_all_documents( $index, [ 'id', 'date', 'year', 'collection', 'title' ] ) as $doc ) {
+			if ( is_int( $doc['year'] ?? null ) ) {
+				continue;
+			}
+			$year = Years::of( $doc );
+			if ( $year !== null ) {
+				$updates[] = [ 'id' => $doc['id'], 'year' => $year ];
+			}
+		}
+		foreach ( array_chunk( $updates, 1000 ) as $chunk ) {
+			$client->update_raw( $index, ...$chunk );
+		}
+		return count( $updates );
+	}
+
+	/** Fill in years in the content index, and in the media index when it exists. */
+	public static function fill_all_years(): void {
+		$client = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
+		self::fill_years( $client, Settings::content_index() );
+		if ( $client->index_exists( Settings::media_index() ) ) {
+			self::fill_years( $client, Settings::media_index() );
+		}
+	}
+
+	/** Caches search_features(). */
+	const FEATURES_TRANSIENT = 'fav_search_features';
 
 	/**
-	 * Whether searches may filter on `parts`: this version's index settings
-	 * were applied, and the indexes still list the field as filterable.
-	 * Another indexer can replace the list, and Meilisearch rejects a filter
-	 * on a field that is not in it, so every search would fail. Then the
-	 * search page does without word parts, and the settings job puts the
-	 * field back. The answer is cached for a short while.
+	 * What the search page may use: word parts (`parts` filterable) and the
+	 * year filter and order (`year` filterable, `year` and `date`
+	 * sortable), in the content index and in the media index if there is
+	 * one. Another indexer can replace these lists, and Meilisearch rejects
+	 * a query on a field that is not in them, so every search would fail.
+	 * Then the search page does without, and the settings job puts the
+	 * fields back. The answer is cached for a short while.
+	 *
+	 * @return array{wordParts: bool, years: bool}
 	 */
-	public static function word_parts_ready(): bool {
+	public static function search_features(): array {
+		$none = [ 'wordParts' => false, 'years' => false ];
 		if ( get_option( SyncQueue::SETTINGS_VERSION_OPTION ) !== AVPVH_FAV_VERSION ) {
-			return false;
+			return $none;
 		}
-		$cached = get_transient( self::WORD_PARTS_TRANSIENT );
-		if ( $cached !== false ) {
-			return $cached === '1';
+		$cached = get_transient( self::FEATURES_TRANSIENT );
+		if ( is_array( $cached ) ) {
+			return $cached;
 		}
 		try {
-			$client = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
-			$ready  = $client->filters_on( Settings::content_index(), 'parts' )
-				&& ( ! $client->index_exists( Settings::media_index() ) || $client->filters_on( Settings::media_index(), 'parts' ) );
-			if ( ! $ready ) {
+			$client   = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
+			$features = self::features_of( $client->settings_of( Settings::content_index() ) );
+			$media    = $client->settings_of( Settings::media_index() );
+			if ( $media !== null ) {
+				$of_media = self::features_of( $media );
+				$features = [
+					'wordParts' => $features['wordParts'] && $of_media['wordParts'],
+					'years'     => $features['years'] && $of_media['years'],
+				];
+			}
+			if ( in_array( false, $features, true ) ) {
 				SyncQueue::schedule_index_settings();
 			}
 		} catch ( \Throwable ) {
-			$ready = false;
+			$features = $none;
 		}
-		set_transient( self::WORD_PARTS_TRANSIENT, $ready ? '1' : '0', $ready ? 600 : 60 );
-		return $ready;
+		set_transient( self::FEATURES_TRANSIENT, $features, in_array( false, $features, true ) ? 60 : 600 );
+		return $features;
+	}
+
+	/**
+	 * @param ?array<string, mixed> $settings
+	 * @return array{wordParts: bool, years: bool}
+	 */
+	private static function features_of( ?array $settings ): array {
+		$filterable = (array) ( $settings['filterableAttributes'] ?? [] );
+		$sortable   = (array) ( $settings['sortableAttributes'] ?? [] );
+		return [
+			'wordParts' => in_array( 'parts', $filterable, true ),
+			'years'     => in_array( 'year', $filterable, true ) && in_array( 'year', $sortable, true ) && in_array( 'date', $sortable, true ),
+		];
 	}
 
 	public static function register(): void {

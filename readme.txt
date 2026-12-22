@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.98
+Stable tag: 0.1.99
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,12 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.99 =
+* Year filter: "Jaar van – t/m" next to the search options shows only results from those years. A field counts once it holds four digits.
+* "Nieuwste eerst" sorts results by year, newest first, and by date within a year. Results without a known year come last.
+* Each document gets a `year`: the year of its date; else a year it already has (from another indexer); else the first year in its folder path (deepest folder first) or title. The background job after an update makes `year` filterable and sortable, puts the "sort" ranking rule first (a search without "Nieuwste eerst" is ranked as before), and fills in the year of existing documents, so no reindex is needed.
+* Like word parts, the year options only appear while the indexes allow them.
 
 = 0.1.98 =
 * Fix: when another indexer replaced the media or content index's list of filterable fields without `parts`, every "Woorddelen" search failed, because Meilisearch rejects a filter on a field that is not in that list. The search page now checks that both indexes still filter on `parts` (the answer is cached for ten minutes). If not, it searches without word parts and the background settings job puts the field back.

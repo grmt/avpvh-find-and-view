@@ -111,12 +111,38 @@ final class MeilisearchClient {
 		}
 	}
 
-	/** Whether the index lists this field as filterable; false when there is no such index. */
-	public function filters_on( string $index, string $field ): bool {
+	/**
+	 * The index's settings; null when there is no such index.
+	 *
+	 * @return ?array<string, mixed>
+	 */
+	public function settings_of( string $index ): ?array {
 		if ( ! $this->index_exists( $index ) ) {
-			return false;
+			return null;
 		}
-		return in_array( $field, $this->client->index( $index )->getFilterableAttributes(), true );
+		return $this->client->index( $index )->getSettings();
+	}
+
+	/**
+	 * Put the "sort" ranking rule first, keeping the order of the others.
+	 * A search without a sort is ranked as before; with one ("Nieuwste
+	 * eerst") the order then comes first, instead of only breaking ties
+	 * between equally relevant results.
+	 */
+	public function sort_first( string $index ): void {
+		$this->validate_index( $index );
+		$handle = $this->client->index( $index );
+		$rules  = $handle->getRankingRules();
+		if ( ( $rules[0] ?? null ) === 'sort' ) {
+			return;
+		}
+		$handle->updateRankingRules( array_merge( [ 'sort' ], array_values( array_diff( $rules, [ 'sort' ] ) ) ) );
+	}
+
+	/** Update fields of existing documents, leaving their other fields alone. */
+	public function update_raw( string $index, array ...$docs ): void {
+		$this->validate_index( $index );
+		$this->client->index( $index )->updateDocuments( $docs );
 	}
 
 	private function validate_index( string $index ): void {
