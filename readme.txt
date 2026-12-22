@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.97
+Stable tag: 0.1.98
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,9 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.98 =
+* Fix: when another indexer replaced the media or content index's list of filterable fields without `parts`, every "Woorddelen" search failed, because Meilisearch rejects a filter on a field that is not in that list. The search page now checks that both indexes still filter on `parts` (the answer is cached for ten minutes). If not, it searches without word parts and the background settings job puts the field back.
 
 = 0.1.97 =
 * Fix: applying the index settings (after an update, and when reindexing scans) replaced the whole list of filterable fields. On a media index that another indexer also uses, that removed the fields that indexer filters on. The plugin now only adds the fields it needs, and sends nothing when they are already there.
