@@ -5,6 +5,7 @@ namespace Avpvh\FindAndView\CLI;
 use Avpvh\FindAndView\Index\MeilisearchClient;
 use Avpvh\FindAndView\Index\PdfIndexer;
 use Avpvh\FindAndView\Index\PostIndexer;
+use Avpvh\FindAndView\Queue\SyncQueue;
 use Avpvh\FindAndView\Settings;
 
 final class IndexCommand {
@@ -19,7 +20,11 @@ final class IndexCommand {
 		'sortableAttributes'   => [ 'date' ],
 	];
 
-	/** The media index: collection tree, page order, type, tags and word parts. */
+	/**
+	 * The media index: collection tree, page order, type, tags and word parts.
+	 * An external indexer that writes scan pages to this index should add the
+	 * same fields, and add to the list rather than replace it.
+	 */
 	const MEDIA_FILTERABLE = [ 'collection', 'page_number', 'type', 'text', 'parts', 'tags' ];
 
 	/**
@@ -32,6 +37,39 @@ final class IndexCommand {
 		if ( $client->index_exists( Settings::media_index() ) ) {
 			$client->ensure_settings( Settings::media_index(), [ 'filterableAttributes' => self::MEDIA_FILTERABLE ] );
 		}
+	}
+
+	/** Caches word_parts_ready(): '1' or '0'. */
+	const WORD_PARTS_TRANSIENT = 'fav_word_parts_ready';
+
+	/**
+	 * Whether searches may filter on `parts`: this version's index settings
+	 * were applied, and the indexes still list the field as filterable.
+	 * Another indexer can replace the list, and Meilisearch rejects a filter
+	 * on a field that is not in it, so every search would fail. Then the
+	 * search page does without word parts, and the settings job puts the
+	 * field back. The answer is cached for a short while.
+	 */
+	public static function word_parts_ready(): bool {
+		if ( get_option( SyncQueue::SETTINGS_VERSION_OPTION ) !== AVPVH_FAV_VERSION ) {
+			return false;
+		}
+		$cached = get_transient( self::WORD_PARTS_TRANSIENT );
+		if ( $cached !== false ) {
+			return $cached === '1';
+		}
+		try {
+			$client = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
+			$ready  = $client->filters_on( Settings::content_index(), 'parts' )
+				&& ( ! $client->index_exists( Settings::media_index() ) || $client->filters_on( Settings::media_index(), 'parts' ) );
+			if ( ! $ready ) {
+				SyncQueue::schedule_index_settings();
+			}
+		} catch ( \Throwable ) {
+			$ready = false;
+		}
+		set_transient( self::WORD_PARTS_TRANSIENT, $ready ? '1' : '0', $ready ? 600 : 60 );
+		return $ready;
 	}
 
 	public static function register(): void {

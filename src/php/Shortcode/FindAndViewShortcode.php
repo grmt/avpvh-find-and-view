@@ -4,7 +4,7 @@ namespace Avpvh\FindAndView\Shortcode;
 
 use Avpvh\FindAndView\Access\ScanEditPermission;
 use Avpvh\FindAndView\Access\SearchProxy;
-use Avpvh\FindAndView\Queue\SyncQueue;
+use Avpvh\FindAndView\CLI\IndexCommand;
 use Avpvh\FindAndView\Settings;
 
 final class FindAndViewShortcode {
@@ -53,8 +53,8 @@ final class FindAndViewShortcode {
 			'searchProxy'  => $private ? SearchProxy::config( $indexes ) : null,
 			'mediaIndex'   => Settings::media_index(),
 			'contentIndex' => Settings::content_index(),
-			// Filter on word parts only once the index allows it (SyncHandler).
-			'wordParts'    => get_option( SyncQueue::SETTINGS_VERSION_OPTION ) === AVPVH_FAV_VERSION,
+			// Filter on word parts only while the indexes allow it.
+			'wordParts'    => IndexCommand::word_parts_ready(),
 			'perPage'      => (int) $atts['per_page'],
 			'snippetLen'   => (int) $atts['snippet_len'],
 			'showMedia'    => $show_media,

@@ -111,6 +111,14 @@ final class MeilisearchClient {
 		}
 	}
 
+	/** Whether the index lists this field as filterable; false when there is no such index. */
+	public function filters_on( string $index, string $field ): bool {
+		if ( ! $this->index_exists( $index ) ) {
+			return false;
+		}
+		return in_array( $field, $this->client->index( $index )->getFilterableAttributes(), true );
+	}
+
 	private function validate_index( string $index ): void {
 		if ( ! \Avpvh\FindAndView\Settings::valid_index( $index ) ) throw new \InvalidArgumentException( 'Invalid site index' );
 	}

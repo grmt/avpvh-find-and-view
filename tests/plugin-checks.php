@@ -177,6 +177,7 @@ namespace {
 	function get_attached_file( int $id ): string|false { return $GLOBALS['attachment_file']; }
 	function get_transient( string $key ): mixed { return $GLOBALS['transients'][$key] ?? false; }
 	function set_transient( string $key, mixed $value, int $ttl ): void { $GLOBALS['transients'][$key] = $value; }
+	function delete_transient( string $key ): bool { unset( $GLOBALS['transients'][$key] ); return true; }
 	function wp_create_nonce( string $action ): string { return hash( 'sha256', 'user-42-session:' . $action ); }
 	function wp_verify_nonce( string $nonce, string $action ): bool { return hash_equals( wp_create_nonce( $action ), $nonce ); }
 	function rest_url( string $path ): string { return 'https://site.invalid/wp-json/' . $path; }
@@ -295,6 +296,29 @@ namespace {
 		$meili_down = false;
 		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		// Searches filter on word parts only while the indexes still allow it.
+		check( IndexCommand::word_parts_ready(), 'Word parts not used while the indexes filter on them' );
+		$content = Meilisearch\Client::$indexes[Settings::content_index()];
+		$content->settings['filterableAttributes'] = ['url', 'type', 'date', 'text']; // another indexer replaced the list
+		check( IndexCommand::word_parts_ready(), 'Cached word parts answer not used' );
+		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		check( ! IndexCommand::word_parts_ready(), 'Word parts used after another indexer removed the field' );
+		check( isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Removed word parts field not put back' );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		check( in_array( 'parts', $content->settings['filterableAttributes'], true ) && IndexCommand::word_parts_ready(), 'Word parts not used again after the settings job' );
+		$media_parts = ( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
+		$media_parts->settings['filterableAttributes'] = ['collection', 'text'];
+		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		check( ! IndexCommand::word_parts_ready(), 'Word parts used while the media index lacks the field' );
+		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
+		$meili_down = true;
+		check( ! IndexCommand::word_parts_ready() && ! isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Word parts used, or settings job scheduled, while Meilisearch was down' );
+		$meili_down = false;
+		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT] );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		$GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] = '0.0.1';
+		check( ! IndexCommand::word_parts_ready(), 'Word parts used before this version\'s settings were applied' );
+		$GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] = AVPVH_FAV_VERSION;
 		// Long texts are also stored in short, overlapping pieces for the word-part filter.
 		check( WordParts::of( 'Korte tekst' ) === [], 'Short text split into word parts' );
 		$words = [];
