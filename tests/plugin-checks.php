@@ -100,11 +100,16 @@ namespace {
 	class FakeIndex {
 		public array $docs = [];
 		public int $add_calls = 0;
-		public function updateFilterableAttributes( array $args ): void {}
 		public array $settings = [];
+		public int $settings_updates = 0;
+		// Like Meilisearch: a settings update replaces only the settings it names.
+		public function updateFilterableAttributes( array $args ): void { $this->updateSettings( ['filterableAttributes' => $args] ); }
+		public function getFilterableAttributes(): array { return $this->settings['filterableAttributes'] ?? []; }
+		public function getSettings(): array { return $this->settings; }
 		public function updateSettings( array $args ): void {
 			if ( $GLOBALS['meili_down'] ?? false ) throw new RuntimeException( 'Meilisearch unreachable' );
-			$this->settings = $args;
+			$this->settings_updates++;
+			$this->settings = array_merge( $this->settings, $args );
 		}
 		public function addDocuments( array $docs ): array {
 			$this->add_calls++;
@@ -257,6 +262,20 @@ namespace {
 		( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		check( Meilisearch\Client::$indexes[Settings::media_index()]->settings === ['filterableAttributes' => IndexCommand::MEDIA_FILTERABLE], 'Word parts not filterable in the media index' );
+		// A media index shared with another indexer keeps that indexer's filters.
+		$shared = ( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
+		$shared->settings = ['filterableAttributes' => ['type', 'year', 'author', 'text']];
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		check( $shared->settings['filterableAttributes'] === ['type', 'year', 'author', 'text', 'collection', 'page_number', 'parts', 'tags'], 'Index settings dropped the filters of another indexer' );
+		$updates = $shared->settings_updates + Meilisearch\Client::$indexes[Settings::content_index()]->settings_updates;
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		check( $shared->settings_updates + Meilisearch\Client::$indexes[Settings::content_index()]->settings_updates === $updates, 'Unchanged index settings were sent again' );
+		// A setting that is not a list is set as given, and only when it differs.
+		$meili  = new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' );
+		$before = $shared->settings_updates;
+		$meili->ensure_settings( Settings::media_index(), ['pagination' => ['maxTotalHits' => 5000]] );
+		$meili->ensure_settings( Settings::media_index(), ['pagination' => ['maxTotalHits' => 5000]] );
+		check( $shared->settings['pagination'] === ['maxTotalHits' => 5000] && $shared->settings_updates === $before + 1, 'Plain index setting not applied exactly once' );
 		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
 		$meili_down = true;
 		$down_error = null;
@@ -348,8 +367,10 @@ namespace {
 		check( ! str_contains( json_encode( $tree->normalize_numbers( new WP_REST_Request() )->data ), 'verwijderd' ), 'Deleted directories normalized' );
 		$index = ( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
 		$index->docs['stale_deleted'] = ['id' => 'stale_deleted', 'type' => 'scan'];
+		$index->settings['filterableAttributes'] = ['year', 'collection'];
 		check( $tree->reindex_scans()->data['indexed'] === 1, 'Deleted pages indexed' );
 		check( ! isset( $index->docs['stale_deleted'] ), 'Stale deleted document retained' );
+		check( $index->settings['filterableAttributes'] === ['year', 'collection', 'page_number', 'type', 'text', 'parts', 'tags'], 'Reindexing scans dropped the filters of another indexer' );
 		check( array_filter( $index->docs, static fn( array $d ): bool => ! is_array( $d['parts'] ?? null ) ) === [], 'Scan page indexed without word parts' );
 		check( $tree->delete_scan_page( new WP_REST_Request( ['collection' => 'parent/book1', 'page_number' => 1] ) ) instanceof WP_REST_Response, 'Delete failed' );
 		check( $index->docs === [], 'Deleted page was immediately reindexed' );
