@@ -270,6 +270,12 @@ namespace {
 		$updates = $shared->settings_updates + Meilisearch\Client::$indexes[Settings::content_index()]->settings_updates;
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		check( $shared->settings_updates + Meilisearch\Client::$indexes[Settings::content_index()]->settings_updates === $updates, 'Unchanged index settings were sent again' );
+		// A setting that is not a list is set as given, and only when it differs.
+		$meili  = new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' );
+		$before = $shared->settings_updates;
+		$meili->ensure_settings( Settings::media_index(), ['pagination' => ['maxTotalHits' => 5000]] );
+		$meili->ensure_settings( Settings::media_index(), ['pagination' => ['maxTotalHits' => 5000]] );
+		check( $shared->settings['pagination'] === ['maxTotalHits' => 5000] && $shared->settings_updates === $before + 1, 'Plain index setting not applied exactly once' );
 		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
 		$meili_down = true;
 		$down_error = null;

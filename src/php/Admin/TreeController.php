@@ -446,7 +446,9 @@ final class TreeController {
 			// of this index may filter on (Meilisearch replaces the list).
 			$filterable = $index->getFilterableAttributes();
 			$wanted     = MeilisearchClient::with_entries( $filterable, IndexCommand::MEDIA_FILTERABLE );
-			if ( $wanted !== $filterable ) $index->updateFilterableAttributes( $wanted );
+			if ( $wanted !== $filterable ) {
+				$index->updateFilterableAttributes( $wanted );
+			}
 
 			$docs = [];
 			$it   = self::scan_iterator( $root );

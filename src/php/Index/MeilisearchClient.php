@@ -69,12 +69,16 @@ final class MeilisearchClient {
 		foreach ( $settings as $name => $value ) {
 			if ( is_array( $value ) && array_is_list( $value ) ) {
 				$merged = self::with_entries( (array) ( $current[ $name ] ?? [] ), $value );
-				if ( $merged !== ( $current[ $name ] ?? [] ) ) $update[ $name ] = $merged;
+				if ( $merged !== ( $current[ $name ] ?? [] ) ) {
+					$update[ $name ] = $merged;
+				}
 			} elseif ( ( $current[ $name ] ?? null ) !== $value ) {
 				$update[ $name ] = $value;
 			}
 		}
-		if ( $update !== [] ) $handle->updateSettings( $update );
+		if ( $update !== [] ) {
+			$handle->updateSettings( $update );
+		}
 	}
 
 	/**
@@ -87,7 +91,9 @@ final class MeilisearchClient {
 	public static function with_entries( array $current, array $wanted ): array {
 		$current = array_values( $current );
 		foreach ( $wanted as $entry ) {
-			if ( ! in_array( $entry, $current, true ) ) $current[] = $entry;
+			if ( ! in_array( $entry, $current, true ) ) {
+				$current[] = $entry;
+			}
 		}
 		return $current;
 	}
