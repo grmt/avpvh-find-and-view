@@ -59,6 +59,17 @@ final class MeilisearchClient {
 		$this->client->index( $index )->updateSettings( $settings );
 	}
 
+	public function index_exists( string $index ): bool {
+		$this->validate_index( $index );
+		try {
+			$this->client->getIndex( $index );
+			return true;
+		} catch ( \Meilisearch\Exceptions\ApiException $e ) {
+			if ( $e->httpStatus === 404 ) return false;
+			throw $e;
+		}
+	}
+
 	private function validate_index( string $index ): void {
 		if ( ! \Avpvh\FindAndView\Settings::valid_index( $index ) ) throw new \InvalidArgumentException( 'Invalid site index' );
 	}

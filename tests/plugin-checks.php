@@ -18,7 +18,20 @@ namespace Meilisearch {
 		public static array $indexes = [];
 		public function __construct( string $url, string $key ) {}
 		public function index( string $name ): \FakeIndex { return self::$indexes[$name] ??= new \FakeIndex(); }
+		public function getIndex( string $name ): \FakeIndex {
+			if ( ! isset( self::$indexes[$name] ) ) throw new Exceptions\ApiException( 'Index not found', 404 );
+			return self::$indexes[$name];
+		}
 		public function waitForTask( mixed ...$args ): void {}
+	}
+}
+namespace Meilisearch\Exceptions {
+	// The real class needs an HTTP response; only its status is used.
+	if ( ! class_exists( ApiException::class, false ) ) {
+		class ApiException extends \Exception {
+			public int $httpStatus;
+			public function __construct( string $message, int $status ) { parent::__construct( $message ); $this->httpStatus = $status; }
+		}
 	}
 }
 namespace Smalot\PdfParser {
@@ -38,6 +51,7 @@ namespace {
 	use Avpvh\FindAndView\CLI\IndexCommand;
 	use Avpvh\FindAndView\Index\PdfIndexer;
 	use Avpvh\FindAndView\Index\PostIndexer;
+	use Avpvh\FindAndView\Index\WordParts;
 	use Avpvh\FindAndView\Index\XlsxIndexer;
 	use Avpvh\FindAndView\Ocr\TesseractClient;
 	use Avpvh\FindAndView\Queue\SyncHandler;
@@ -237,7 +251,12 @@ namespace {
 		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
 		$content_settings = ( new Meilisearch\Client( '', '' ) )->index( Settings::content_index() )->settings;
-		check( in_array( 'text', $content_settings['filterableAttributes'] ?? [], true ), 'Word parts not filterable in the content index' );
+		check( array_intersect( ['text', 'parts'], $content_settings['filterableAttributes'] ?? [] ) === ['text', 'parts'], 'Word parts not filterable in the content index' );
+		check( ! isset( Meilisearch\Client::$indexes[Settings::media_index()] ), 'Index settings created a media index on a site without one' );
+		( new Meilisearch\Client( '', '' ) )->index( Settings::media_index() );
+		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		check( Meilisearch\Client::$indexes[Settings::media_index()]->settings === ['filterableAttributes' => IndexCommand::MEDIA_FILTERABLE], 'Word parts not filterable in the media index' );
+		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
 		check( ( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] ?? null ) === AVPVH_FAV_VERSION, 'Applied index settings not remembered' );
 		// A failed attempt is retried later and not remembered; a pending retry is not doubled.
 		unset( $GLOBALS['wp_options'][SyncQueue::SETTINGS_VERSION_OPTION] );
@@ -251,6 +270,27 @@ namespace {
 		$meili_down = false;
 		unset( $scheduled[SyncQueue::SETTINGS_ACTION] );
 		\Avpvh\FindAndView\Queue\SyncHandler::handle_index_settings();
+		// Long texts are also stored in short, overlapping pieces for the word-part filter.
+		check( WordParts::of( 'Korte tekst' ) === [], 'Short text split into word parts' );
+		$words = [];
+		for ( $i = 0; $i < 700; $i++ ) $words[] = mb_substr( str_repeat( 'abcdéfghijklm', 2 ), $i % 13, 3 + ( $i * 7 ) % 10 ) . $i;
+		$long  = implode( " \n ", $words );
+		$flat  = implode( ' ', $words );
+		$parts = WordParts::of( $long );
+		check( count( $parts ) > 10 && max( array_map( 'strlen', $parts ) ) <= WordParts::MAX_BYTES, 'Word parts too long for a filterable value' );
+		$missed = 0;
+		for ( $at = 0; $at + 60 < strlen( $flat ); $at += 13 ) {
+			$needle = mb_strcut( $flat, $at, 60, 'UTF-8' );
+			$found  = false;
+			foreach ( $parts as $part ) if ( str_contains( $part, $needle ) ) { $found = true; break; }
+			if ( ! $found ) $missed++;
+		}
+		check( $missed === 0, "Word parts miss {$missed} search terms at a piece boundary" );
+		$one_word = WordParts::of( str_repeat( 'é', 500 ) );
+		check( count( $one_word ) === 3 && array_filter( $one_word, static fn( string $p ): bool => ! mb_check_encoding( $p, 'UTF-8' ) ) === [], 'Overlong word not cut on a character boundary' );
+		$item = new \Avpvh\FindAndView\Index\IndexItem( 'p1', 'post', 'Titel', $long, 'Berichten', 'https://example.invalid/p1', '', null, [], null, null );
+		check( ( $item->to_document()['parts'] ?? null ) === $parts, 'Indexed post lacks its word parts' );
+		check( WordParts::add( ['id' => 'x', 'text' => 'kort'] )['parts'] === [], 'Shortened text keeps old word parts' );
 		$early_cache_hooks = $actions['template_redirect'][0] ?? [];
 		check( count( $early_cache_hooks ) === 1, 'Cache protection hook missing before template output' );
 		$saved_actions = $actions;
@@ -304,6 +344,7 @@ namespace {
 		$index->docs['stale_deleted'] = ['id' => 'stale_deleted', 'type' => 'scan'];
 		check( $tree->reindex_scans()->data['indexed'] === 1, 'Deleted pages indexed' );
 		check( ! isset( $index->docs['stale_deleted'] ), 'Stale deleted document retained' );
+		check( array_filter( $index->docs, static fn( array $d ): bool => ! is_array( $d['parts'] ?? null ) ) === [], 'Scan page indexed without word parts' );
 		check( $tree->delete_scan_page( new WP_REST_Request( ['collection' => 'parent/book1', 'page_number' => 1] ) ) instanceof WP_REST_Response, 'Delete failed' );
 		check( $index->docs === [], 'Deleted page was immediately reindexed' );
 
@@ -469,6 +510,10 @@ namespace {
 		check( SearchProxy::search( new WP_REST_Request( $payload ) ) instanceof WP_REST_Response, 'Valid scoped search failed' );
 		check( end( $http )[0] === 'http://meilisearch:7700/multi-search', 'Search credentials sent to option URL' );
 		check( end( $http )[1]['headers']['Authorization'] === 'Bearer admin-secret', 'Proxy did not use the site key' );
+		$http_response = ['code' => 200, 'body' => json_encode( ['results' => [['hits' => [['id' => 'a', 'text' => 'tekst', 'parts' => ['tekst'], '_formatted' => ['text' => 'tekst', 'parts' => ['tekst']]]]]]] )];
+		$hit = SearchProxy::search( new WP_REST_Request( $payload ) )->data['results'][0]['hits'][0];
+		check( ! isset( $hit['parts'] ) && ! isset( $hit['_formatted']['parts'] ) && $hit['text'] === 'tekst', 'Search proxy sent word parts to the browser' );
+		$http_response = null;
 		$payload['queries'][0]['indexUid'] = Settings::media_index();
 		check( is_wp_error( SearchProxy::search( new WP_REST_Request( $payload ) ) ), 'Content-only scope could search media' );
 		$payload['indexes'][] = Settings::media_index();

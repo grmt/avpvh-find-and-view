@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.95
+Stable tag: 0.1.96
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,11 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.96 =
+* "Woorddelen" now finds word parts anywhere in a long text, not only in its first 450 or so characters. Each document also stores its text in short, overlapping pieces (the `parts` field), which the word-part filter checks too. The search proxy leaves this field out of the results it sends to the browser.
+* The background job after an update now also makes `parts` filterable in the media index, when the site has one.
+* Re-index to add the pieces to existing documents: the "Herindex scans" and "Herindex pagina's" buttons in the settings (or `wp fav index` for pages and posts). Until then, word parts work as before.
 
 = 0.1.95 =
 * Search: every word must match. Before, Meilisearch dropped words from the end of the query when that found more, so a second word hardly narrowed the results.

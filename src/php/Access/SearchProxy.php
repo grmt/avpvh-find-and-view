@@ -101,7 +101,27 @@ final class SearchProxy {
 		if ( is_wp_error( $resp ) || wp_remote_retrieve_response_code( $resp ) !== 200 ) {
 			return new \WP_Error( 'search_unavailable', 'Search unavailable', [ 'status' => 502 ] );
 		}
-		return new \WP_REST_Response( json_decode( wp_remote_retrieve_body( $resp ), true ), 200, [ 'Cache-Control' => 'private, no-store' ] );
+		return new \WP_REST_Response( self::without_word_parts( json_decode( wp_remote_retrieve_body( $resp ), true ) ), 200, [ 'Cache-Control' => 'private, no-store' ] );
+	}
+
+	/**
+	 * The `parts` field only serves the word-part filter (see WordParts) and
+	 * repeats the text, so it is not sent on to the browser.
+	 */
+	private static function without_word_parts( mixed $body ): mixed {
+		if ( ! is_array( $body ) || ! is_array( $body['results'] ?? null ) ) return $body;
+		foreach ( $body['results'] as &$result ) {
+			if ( ! is_array( $result['hits'] ?? null ) ) continue;
+			foreach ( $result['hits'] as &$hit ) {
+				if ( ! is_array( $hit ) ) continue;
+				unset( $hit['parts'] );
+				if ( is_array( $hit['_formatted'] ?? null ) ) unset( $hit['_formatted']['parts'] );
+				if ( is_array( $hit['_matchesPosition'] ?? null ) ) unset( $hit['_matchesPosition']['parts'] );
+			}
+			unset( $hit );
+		}
+		unset( $result );
+		return $body;
 	}
 
 	private static function invalid(): \WP_Error {

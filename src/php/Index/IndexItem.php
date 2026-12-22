@@ -20,7 +20,7 @@ final class IndexItem {
 	) {}
 
 	public function to_document(): array {
-		return array_filter( [
+		return WordParts::add( array_filter( [
 			'id'          => $this->id,
 			'type'        => $this->type,
 			'title'       => $this->title,
@@ -32,6 +32,6 @@ final class IndexItem {
 			'tags'        => $this->tags,
 			'date'        => $this->date,
 			'page_number' => $this->page_number,
-		], fn( $v ) => $v !== null );
+		], fn( $v ) => $v !== null ) );
 	}
 }

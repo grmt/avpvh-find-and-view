@@ -32,7 +32,7 @@ final class SyncHandler {
 	/** Apply the content index settings once per plugin version, retrying on failure. */
 	public static function handle_index_settings(): void {
 		try {
-			IndexCommand::ensure_content_settings();
+			IndexCommand::ensure_index_settings();
 			update_option( SyncQueue::SETTINGS_VERSION_OPTION, AVPVH_FAV_VERSION, false );
 		} catch ( \Throwable ) {
 			SyncQueue::schedule_index_settings( SyncQueue::PURGE_RETRY );
