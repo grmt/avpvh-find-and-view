@@ -376,6 +376,18 @@ namespace {
 		check( ! isset( $index->docs['book2__page_03'] ) && ! isset( $index->docs['book2__page_02'] ), 'Stale page docs kept after delete' );
 		check( ( $index->docs['book2__page_01']['text'] ?? '' ) === 'Text of page 3', 'Renumbered page not reindexed' );
 		unset( $index->docs['unrelated'] );
+		// A renamed collection keeps its text, and gets the word parts with it.
+		wp_mkdir_p( "$tmp/scans/archief/deel 7" );
+		file_put_contents( "$tmp/scans/archief/deel 7/page_01.png", 'png' );
+		$remap_text = str_repeat( 'hernoemde tekst ', 40 );
+		$index->docs['old_deel'] = ['id' => 'old_deel', 'type' => 'scan', 'collection' => 'archief/deel 07', 'page_number' => 1, 'text' => $remap_text, 'title' => 'archief/deel 07'];
+		$remapped = $tree->remap_index( new WP_REST_Request( ['dry_run' => false] ) );
+		$new_doc  = array_values( array_filter( $index->docs, static fn( array $d ): bool => ( $d['collection'] ?? '' ) === 'archief/deel 7' ) )[0] ?? [];
+		check( $remapped instanceof WP_REST_Response && ! isset( $index->docs['old_deel'] ) && ( $new_doc['parts'] ?? [] ) === WordParts::of( $remap_text ), 'Renamed collection lost its word parts' );
+		unset( $index->docs[ $new_doc['id'] ?? '' ] );
+		unlink( "$tmp/scans/archief/deel 7/page_01.png" );
+		rmdir( "$tmp/scans/archief/deel 7" );
+		rmdir( "$tmp/scans/archief" );
 
 		foreach ( ['../keys', 'fav_media/../../keys', 'fav_media?x', 'fav_media#x', 'other_media', 'fav_media%2Fkeys', ['fav_media']] as $bad ) {
 			foreach ( ['doc_search', 'doc_save', 'apply_index_settings'] as $method ) check( is_wp_error( $tree->$method( new WP_REST_Request( ['index' => $bad, 'id' => '1', 'text' => 'test'] ) ) ), "Invalid index accepted by $method" );
@@ -524,6 +536,10 @@ namespace {
 		$http_response = ['code' => 200, 'body' => json_encode( ['results' => [['hits' => [['id' => 'a', 'text' => 'tekst', 'parts' => ['tekst'], '_formatted' => ['text' => 'tekst', 'parts' => ['tekst']]]]]]] )];
 		$hit = SearchProxy::search( new WP_REST_Request( $payload ) )->data['results'][0]['hits'][0];
 		check( ! isset( $hit['parts'] ) && ! isset( $hit['_formatted']['parts'] ) && $hit['text'] === 'tekst', 'Search proxy sent word parts to the browser' );
+		$http_response = ['code' => 200, 'body' => json_encode( ['results' => [['hits' => ['not a hit']], ['error' => 'x']]] )];
+		check( SearchProxy::search( new WP_REST_Request( $payload ) )->data['results'] === [['hits' => ['not a hit']], ['error' => 'x']], 'Search proxy changed a result without proper hits' );
+		$http_response = ['code' => 200, 'body' => 'null'];
+		check( SearchProxy::search( new WP_REST_Request( $payload ) )->data === null, 'Search proxy changed an empty answer' );
 		$http_response = null;
 		$payload['queries'][0]['indexUid'] = Settings::media_index();
 		check( is_wp_error( SearchProxy::search( new WP_REST_Request( $payload ) ) ), 'Content-only scope could search media' );
@@ -648,6 +664,18 @@ namespace {
 			$size_blocked = false;
 			try { XlsxIndexer::from_file( new SplFileInfo( $oversized ), $tmp, 'https://site.invalid/uploads/scans' ); } catch ( RuntimeException $e ) { $size_blocked = true; }
 			check( $size_blocked, 'XlsxIndexer accepted oversized uncompressed XML entry' );
+
+			$sheet_xlsx = "$tmp/sheet.xlsx";
+			$z = new ZipArchive();
+			$z->open( $sheet_xlsx, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+			$z->addFromString( 'xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S1" r:id="rId1"/></sheets></workbook>' );
+			$z->addFromString( 'xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' );
+			$cells = '';
+			for ( $r = 1; $r <= 30; $r++ ) $cells .= "<row r=\"$r\"><c r=\"A$r\" t=\"inlineStr\"><is><t>Regel $r met wat tekst in een cel</t></is></c></row>";
+			$z->addFromString( 'xl/worksheets/sheet1.xml', "<?xml version=\"1.0\"?><worksheet><sheetData>$cells</sheetData></worksheet>" );
+			$z->close();
+			$sheet_docs = XlsxIndexer::from_file( new SplFileInfo( $sheet_xlsx ), $tmp, 'https://site.invalid/uploads/scans' );
+			check( count( $sheet_docs ) === 1 && $sheet_docs[0]['parts'] === WordParts::of( $sheet_docs[0]['text'] ) && $sheet_docs[0]['parts'] !== [], 'Spreadsheet indexed without word parts' );
 
 			$ext_xlsx = "$tmp/ext.xlsx";
 			$z = new ZipArchive();
