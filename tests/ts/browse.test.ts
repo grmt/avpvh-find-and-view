@@ -9,6 +9,7 @@ const cfg: FavConfig = {
   meiliKey: 'k',
   mediaIndex: 'media',
   contentIndex: 'content',
+  wordParts: false,
   perPage: 10,
   snippetLen: 30,
   showMedia: true,

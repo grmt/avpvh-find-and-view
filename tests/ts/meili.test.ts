@@ -24,6 +24,7 @@ const favConfig = (base: SearchConfig): FavConfig => ({
   uid: 'fav-1',
   mediaIndex: 'media',
   contentIndex: 'content',
+  wordParts: false,
   perPage: 10,
   snippetLen: 30,
   showMedia: true,

@@ -23,6 +23,7 @@ const cfg = (over: Partial<FavConfig> = {}): FavConfig => ({
   searchProxy: { url: PROXY, nonce: 'n', indexes: ['media', 'content'], group: '', scopeNonce: 's' },
   mediaIndex: 'media',
   contentIndex: 'content',
+  wordParts: false,
   perPage: 10,
   snippetLen: 30,
   showMedia: true,
@@ -265,6 +266,19 @@ describe('search results', () => {
     await waitFor(() => lastFilter('media') !== undefined);
 
     expect(lastFilter('media')).toBe('text CONTAINS "brief" OR NOT text CONTAINS "kaart" AND text CONTAINS "rol"');
+  });
+
+  it('also checks the parts of long texts once the index allows it', async () => {
+    await start(cfg({ wordParts: true }));
+    byId<HTMLInputElement>('substr').checked = true;
+    byId('substr').dispatchEvent(new Event('change'));
+    await type('brief AND NOT kaart');
+    await waitFor(() => lastFilter('media') !== undefined && lastFilter('content') !== undefined);
+
+    const expected =
+      '(text CONTAINS "brief" OR parts CONTAINS "brief") AND NOT (text CONTAINS "kaart" OR parts CONTAINS "kaart")';
+    expect(lastFilter('media')).toBe(expected);
+    expect(String(lastFilter('content'))).toContain(expected);
   });
 
   it.each([

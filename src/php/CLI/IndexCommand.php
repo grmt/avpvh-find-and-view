@@ -10,17 +10,28 @@ use Avpvh\FindAndView\Settings;
 final class IndexCommand {
 	/**
 	 * The page/post filter tree (search.ts) filters by exact url, and the
-	 * "Woorddelen" option by text CONTAINS …, so both must be filterable:
-	 * Meilisearch rejects a query that filters on anything else.
+	 * "Woorddelen" option by text CONTAINS … OR parts CONTAINS … (see
+	 * WordParts), so these must be filterable: Meilisearch rejects a query
+	 * that filters on anything else.
 	 */
 	const CONTENT_SETTINGS = [
-		'filterableAttributes' => [ 'url', 'type', 'date', 'text' ],
+		'filterableAttributes' => [ 'url', 'type', 'date', 'text', 'parts' ],
 		'sortableAttributes'   => [ 'date' ],
 	];
 
-	/** Apply CONTENT_SETTINGS to the content index. */
-	public static function ensure_content_settings(): void {
-		( new MeilisearchClient( Settings::server_url(), Settings::admin_key() ) )->ensure_settings( Settings::content_index(), self::CONTENT_SETTINGS );
+	/** The media index: collection tree, page order, type, tags and word parts. */
+	const MEDIA_FILTERABLE = [ 'collection', 'page_number', 'type', 'text', 'parts', 'tags' ];
+
+	/**
+	 * Apply the filter settings to the content index, and to the media index
+	 * when it exists (this must not create one on a site without media).
+	 */
+	public static function ensure_index_settings(): void {
+		$client = new MeilisearchClient( Settings::server_url(), Settings::admin_key() );
+		$client->ensure_settings( Settings::content_index(), self::CONTENT_SETTINGS );
+		if ( $client->index_exists( Settings::media_index() ) ) {
+			$client->ensure_settings( Settings::media_index(), [ 'filterableAttributes' => self::MEDIA_FILTERABLE ] );
+		}
 	}
 
 	public static function register(): void {

@@ -18,7 +18,9 @@ const OR_RE = /(?:^|\s+)OR(?=\s|$)/i;
 const AND_RE = /(?:^|\s+)AND(?=\s|$)/i;
 const NOT_RE = /^NOT(?:\s+|$)/i;
 
-function parseContains(q: string): string {
+// withParts: also check the text in short pieces (the parts field), since
+// Meilisearch only filters on the first few hundred bytes of the text.
+function parseContains(q: string, withParts: boolean): string {
   return q
     .trim()
     .split(OR_RE)
@@ -31,7 +33,9 @@ function parseContains(q: string): string {
           const neg = NOT_RE.test(ap);
           const term = ap.replace(NOT_RE, '').replace(/"/g, '').trim();
           if (!term) return null;
-          return (neg ? 'NOT ' : '') + `text CONTAINS ${quoteFilter(term)}`;
+          const value = quoteFilter(term);
+          const match = withParts ? `(text CONTAINS ${value} OR parts CONTAINS ${value})` : `text CONTAINS ${value}`;
+          return (neg ? 'NOT ' : '') + match;
         })
         .filter(Boolean)
         .join(' AND '),
@@ -65,8 +69,8 @@ function andFilters(a: string, b: string): string {
 // Word parts: the search text becomes a filter (text CONTAINS …), so that
 // "cijfers" also finds "jaarcijfers". The text is then not also sent as an
 // ordinary query, which matches whole words only and would narrow it down.
-function buildFilter(baseFilter: string | null, substringMode: boolean, query: string): string {
-  return andFilters(baseFilter ?? '', substringMode && query ? parseContains(query) : '');
+function buildFilter(baseFilter: string | null, substringMode: boolean, query: string, withParts: boolean): string {
+  return andFilters(baseFilter ?? '', substringMode && query ? parseContains(query, withParts) : '');
 }
 
 function hitToHtml(hit: MeiliHit, withLink: boolean): string {
@@ -183,9 +187,9 @@ function initInstance(cfg: FavConfig): void {
       const filtered: SearchRequests = requests.map(req => {
         const filter =
           req.indexName === cfg.mediaIndex
-            ? buildFilter(collectionFilter, substringMode, q)
+            ? buildFilter(collectionFilter, substringMode, q, cfg.wordParts)
             : req.indexName === cfg.contentIndex
-              ? buildFilter(pageFilter, substringMode, q)
+              ? buildFilter(pageFilter, substringMode, q, cfg.wordParts)
               : '';
         const query = meiliQuery(q);
         return { ...req, params: { ...req.params, query, filters: filter } };
@@ -930,7 +934,7 @@ function initInstance(cfg: FavConfig): void {
       const typed = sbEl!.value.trim();
       // The matches: the same search as the results list, within this collection.
       const q = meiliQuery(typed);
-      const matchFilter = substringMode && typed ? parseContains(typed) : '';
+      const matchFilter = substringMode && typed ? parseContains(typed, cfg.wordParts) : '';
 
       const fetchHits = (query: string, highlight: boolean, extraFilter = ''): Promise<{ hits?: MeiliHit[] }> =>
         searchIndex(cfg, cfg.mediaIndex, {

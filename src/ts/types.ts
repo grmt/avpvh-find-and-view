@@ -28,6 +28,8 @@ export interface FavConfig extends SearchConfig {
   meiliKey: string;
   mediaIndex: string;
   contentIndex: string;
+  // The index can filter on word parts in long texts (the parts field).
+  wordParts: boolean;
   perPage: number;
   snippetLen: number;
   showMedia: boolean;
