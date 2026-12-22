@@ -310,6 +310,9 @@ namespace {
 		$media_parts->settings['filterableAttributes'] = ['collection', 'text'];
 		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
 		check( ! IndexCommand::word_parts_ready(), 'Word parts used while the media index lacks the field' );
+		unset( Meilisearch\Client::$indexes[Settings::media_index()] );
+		check( ! ( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ) )->filters_on( Settings::media_index(), 'parts' ), 'Missing index taken to filter on a field' );
+		Meilisearch\Client::$indexes[Settings::media_index()] = $media_parts;
 		unset( $GLOBALS['transients'][IndexCommand::WORD_PARTS_TRANSIENT], $scheduled[SyncQueue::SETTINGS_ACTION] );
 		$meili_down = true;
 		check( ! IndexCommand::word_parts_ready() && ! isset( $scheduled[SyncQueue::SETTINGS_ACTION] ), 'Word parts used, or settings job scheduled, while Meilisearch was down' );
