@@ -88,7 +88,14 @@ trap 'composer install' EXIT
 # server instead of lingering there.
 # Group-writable on purpose: php-fpm shares the deploy group, so WordPress
 # can update or replace the plugin like any other (see the shared CLAUDE.md).
-rsync_opts=(-rltv --omit-dir-times --no-owner --no-group --no-perms --chmod=D775,F664)
+# --perms, not --no-perms: with --no-perms rsync applies --chmod only to new
+# files, so a file that was once copied as 644 stayed 644, and `wp plugin
+# install --force` then refused to replace it. --perms sets 775/664 on
+# existing files and folders too. rsync can only do that where the deploy
+# user owns them; after a WordPress install the folder is php-fpm's, and
+# this script can no longer write there at all (update from the release zip
+# instead).
+rsync_opts=(-rltv --omit-dir-times --no-owner --no-group --perms --chmod=D775,F664)
 for site in "${sites[@]}"; do
 	dest="${DEPLOY_HOST}:${DEPLOY_PATH//\{site\}/$site}"
 	dest="${dest%/}/"
