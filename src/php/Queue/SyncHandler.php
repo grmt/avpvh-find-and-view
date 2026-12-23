@@ -34,7 +34,8 @@ final class SyncHandler {
 		try {
 			IndexCommand::ensure_index_settings();
 			update_option( SyncQueue::SETTINGS_VERSION_OPTION, AVPVH_FAV_VERSION, false );
-			delete_transient( IndexCommand::WORD_PARTS_TRANSIENT );
+			delete_transient( IndexCommand::FEATURES_TRANSIENT );
+			IndexCommand::fill_all_years();
 		} catch ( \Throwable ) {
 			SyncQueue::schedule_index_settings( SyncQueue::PURGE_RETRY );
 		}

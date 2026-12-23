@@ -10,6 +10,7 @@ const cfg: FavConfig = {
   mediaIndex: 'media',
   contentIndex: 'content',
   wordParts: false,
+  years: false,
   perPage: 10,
   snippetLen: 30,
   showMedia: true,

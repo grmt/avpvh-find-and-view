@@ -30,6 +30,8 @@ export interface FavConfig extends SearchConfig {
   contentIndex: string;
   // The index can filter on word parts in long texts (the parts field).
   wordParts: boolean;
+  // The indexes can filter and sort on year (the year range, "Nieuwste eerst").
+  years: boolean;
   perPage: number;
   snippetLen: number;
   showMedia: boolean;
