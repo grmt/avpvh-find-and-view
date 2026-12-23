@@ -13,14 +13,15 @@ namespace Avpvh\FindAndView\Index;
  * folder name does carry the year ("verslagen/2015", "nieuwsbrief-1996-04").
  *
  * A page is about the year in its title ("Oudenburg 2008"), not the year it
- * was published, so for a page the title comes first.
+ * was published, so for a page the title comes first. The row range at the
+ * end of a spreadsheet part's title ("(rows 1701-1800)") is not a year.
  */
 final class Years {
 	const MIN = 1800;
 
 	public static function of( array $doc ): ?int {
 		$date       = $doc['date'] ?? null;
-		$title      = (string) ( $doc['title'] ?? '' );
+		$title      = (string) preg_replace( '/\s*\(rows \d+-\d+\)$/', '', (string) ( $doc['title'] ?? '' ) );
 		$candidates = [
 			( $doc['type'] ?? null ) === 'page' ? self::in_text( $title ) : null,
 			is_string( $date ) && preg_match( '/^(\d{4})-/', $date, $m ) === 1 ? (int) $m[1] : null,

@@ -351,6 +351,8 @@ namespace {
 		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'page', 'date' => '2026-01-02T00:00:00', 'title' => 'Oudenburg 2008'] ) === 2008, 'Page year not taken from its title' );
 		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'page', 'date' => '2021-01-02T00:00:00', 'title' => 'Contact'] ) === 2021, 'Page without a year in its title lost its date' );
 		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'post', 'date' => '2026-01-02T00:00:00', 'title' => 'Terug naar 2008'] ) === 2026, 'Post year not taken from its date' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'spreadsheet', 'collection' => 'map/boek', 'title' => 'boek - blad (rows 1701-1800)'] ) === null, 'Row range of a spreadsheet part taken for a year' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'spreadsheet', 'collection' => 'map/boek', 'title' => 'begroting 2019 - blad (rows 1-100)'] ) === 2019, 'Year in a spreadsheet title lost' );
 		// Missing years are filled in, without touching a year a document has.
 		$media_parts->docs = [
 			'dated'  => ['id' => 'dated', 'date' => '2010-03-05', 'collection' => 'mail', 'text' => 'x'],
@@ -358,10 +360,12 @@ namespace {
 			'kept'   => ['id' => 'kept', 'year' => 2002, 'date' => '2003-01-01', 'collection' => 'z'],
 			'none'   => ['id' => 'none', 'collection' => 'losse', 'year' => null],
 			'page'   => ['id' => 'page', 'type' => 'page', 'year' => 2026, 'date' => '2026-01-02', 'title' => 'Oudenburg 2008'],
+			'sheet'  => ['id' => 'sheet', 'type' => 'spreadsheet', 'year' => 1800, 'collection' => 'map/boek', 'title' => 'boek - blad (rows 1701-1800)'],
 		];
 		$filled = IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() );
 		check( $media_parts->docs['page']['year'] === 2008, 'Page year from its date not corrected to that of its title' );
-		check( $filled === 3 && $media_parts->docs['dated']['year'] === 2010 && $media_parts->docs['folder']['year'] === 2015 && $media_parts->docs['folder']['text'] === 'y', 'Missing years not filled in, or other fields lost' );
+		check( array_key_exists( 'year', $media_parts->docs['sheet'] ) && $media_parts->docs['sheet']['year'] === null, 'Row range year of a spreadsheet part not cleared' );
+		check( $filled === 4 && $media_parts->docs['dated']['year'] === 2010 && $media_parts->docs['folder']['year'] === 2015 && $media_parts->docs['folder']['text'] === 'y', 'Missing years not filled in, or other fields lost' );
 		check( $media_parts->docs['kept']['year'] === 2002 && $media_parts->docs['none']['year'] === null, 'Existing or unknown year changed' );
 		$partial_before = $media_parts->partial_updates;
 		check( IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() ) === 0 && $media_parts->partial_updates === $partial_before, 'Years filled in again' );
