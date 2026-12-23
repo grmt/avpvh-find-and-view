@@ -37,7 +37,7 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 = 0.1.99 =
 * Year filter: "Jaar van – t/m" next to the search options shows only results from those years. A field counts once it holds four digits.
 * "Nieuwste eerst" sorts results by year, newest first, and by date within a year. Results without a known year come last.
-* Each document gets a `year`: the year of its date; else a year it already has (from another indexer); else the first year in its folder path (deepest folder first) or title. The background job after an update makes `year` filterable and sortable, puts the "sort" ranking rule first (a search without "Nieuwste eerst" is ranked as before), and fills in the year of existing documents, so no reindex is needed.
+* Each document gets a `year`: for a page, the first year in its title ("Oudenburg 2008"); else the year of its date; else a year it already has (from another indexer); else the first year in its folder path (deepest folder first) or title. The background job after an update makes `year` filterable and sortable, puts the "sort" ranking rule first (a search without "Nieuwste eerst" is ranked as before), and fills in the year of existing documents, so no reindex is needed.
 * Like word parts, the year options only appear while the indexes allow them.
 
 = 0.1.98 =

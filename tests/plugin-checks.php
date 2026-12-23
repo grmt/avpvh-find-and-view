@@ -348,15 +348,20 @@ namespace {
 		check( \Avpvh\FindAndView\Index\Years::of( ['collection' => 'archief/stukken', 'title' => 'Brief 1987'] ) === 1987, 'Year not taken from the title' );
 		check( \Avpvh\FindAndView\Index\Years::of( ['collection' => 'SU10081286/Producties-01-06', 'title' => 'nummer 12019'] ) === null, 'Year found inside a longer number' );
 		check( \Avpvh\FindAndView\Index\Years::of( ['date' => ( $this_year + 5 ) . '-01-01', 'year' => 1700, 'collection' => 'map ' . ( $this_year + 3 ) . ' en 1950'] ) === 1950, 'Implausible year used' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'page', 'date' => '2026-01-02T00:00:00', 'title' => 'Oudenburg 2008'] ) === 2008, 'Page year not taken from its title' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'page', 'date' => '2021-01-02T00:00:00', 'title' => 'Contact'] ) === 2021, 'Page without a year in its title lost its date' );
+		check( \Avpvh\FindAndView\Index\Years::of( ['type' => 'post', 'date' => '2026-01-02T00:00:00', 'title' => 'Terug naar 2008'] ) === 2026, 'Post year not taken from its date' );
 		// Missing years are filled in, without touching a year a document has.
 		$media_parts->docs = [
 			'dated'  => ['id' => 'dated', 'date' => '2010-03-05', 'collection' => 'mail', 'text' => 'x'],
 			'folder' => ['id' => 'folder', 'collection' => 'verslagen/2015', 'text' => 'y'],
 			'kept'   => ['id' => 'kept', 'year' => 2002, 'date' => '2003-01-01', 'collection' => 'z'],
 			'none'   => ['id' => 'none', 'collection' => 'losse', 'year' => null],
+			'page'   => ['id' => 'page', 'type' => 'page', 'year' => 2026, 'date' => '2026-01-02', 'title' => 'Oudenburg 2008'],
 		];
 		$filled = IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() );
-		check( $filled === 2 && $media_parts->docs['dated']['year'] === 2010 && $media_parts->docs['folder']['year'] === 2015 && $media_parts->docs['folder']['text'] === 'y', 'Missing years not filled in, or other fields lost' );
+		check( $media_parts->docs['page']['year'] === 2008, 'Page year from its date not corrected to that of its title' );
+		check( $filled === 3 && $media_parts->docs['dated']['year'] === 2010 && $media_parts->docs['folder']['year'] === 2015 && $media_parts->docs['folder']['text'] === 'y', 'Missing years not filled in, or other fields lost' );
 		check( $media_parts->docs['kept']['year'] === 2002 && $media_parts->docs['none']['year'] === null, 'Existing or unknown year changed' );
 		$partial_before = $media_parts->partial_updates;
 		check( IndexCommand::fill_years( new \Avpvh\FindAndView\Index\MeilisearchClient( '', 'key' ), Settings::media_index() ) === 0 && $media_parts->partial_updates === $partial_before, 'Years filled in again' );

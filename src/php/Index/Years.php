@@ -11,18 +11,23 @@ namespace Avpvh\FindAndView\Index;
  * another indexer); else the first year in the collection path, from the
  * deepest folder up, or in the title. Scans often have no date, but their
  * folder name does carry the year ("verslagen/2015", "nieuwsbrief-1996-04").
+ *
+ * A page is about the year in its title ("Oudenburg 2008"), not the year it
+ * was published, so for a page the title comes first.
  */
 final class Years {
 	const MIN = 1800;
 
 	public static function of( array $doc ): ?int {
 		$date       = $doc['date'] ?? null;
+		$title      = (string) ( $doc['title'] ?? '' );
 		$candidates = [
+			( $doc['type'] ?? null ) === 'page' ? self::in_text( $title ) : null,
 			is_string( $date ) && preg_match( '/^(\d{4})-/', $date, $m ) === 1 ? (int) $m[1] : null,
 			is_int( $doc['year'] ?? null ) ? $doc['year'] : null,
 		];
 		$places   = array_reverse( explode( '/', (string) ( $doc['collection'] ?? '' ) ) );
-		$places[] = (string) ( $doc['title'] ?? '' );
+		$places[] = $title;
 		foreach ( $places as $place ) {
 			$candidates[] = self::in_text( $place );
 		}
