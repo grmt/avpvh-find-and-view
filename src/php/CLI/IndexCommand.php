@@ -51,16 +51,22 @@ final class IndexCommand {
 	 * Give documents that lack a year one where it can be found (see
 	 * Years): those written before the plugin had the field, and those of
 	 * another indexer. A year a document already has is kept, except on a
-	 * page, whose year now comes from its title.
+	 * page, whose year now comes from its title, and on a spreadsheet part,
+	 * whose row range was once taken for a year.
 	 *
 	 * @return int The number of documents updated.
 	 */
 	public static function fill_years( MeilisearchClient $client, string $index ): int {
 		$updates = [];
 		foreach ( $client->fetch_all_documents( $index, [ 'id', 'type', 'date', 'year', 'collection', 'title' ] ) as $doc ) {
-			$kept = is_int( $doc['year'] ?? null ) && ( $doc['type'] ?? null ) !== 'page';
-			$year = $kept ? null : Years::of( $doc );
-			if ( $year !== null && $year !== ( $doc['year'] ?? null ) ) {
+			$old    = $doc['year'] ?? null;
+			$redone = in_array( $doc['type'] ?? null, [ 'page', 'spreadsheet' ], true );
+			if ( is_int( $old ) && ! $redone ) {
+				continue;
+			}
+			unset( $doc['year'] );
+			$year = Years::of( $doc );
+			if ( $year !== $old ) {
 				$updates[] = [ 'id' => $doc['id'], 'year' => $year ];
 			}
 		}

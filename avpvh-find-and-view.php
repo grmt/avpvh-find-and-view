@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  AV-PvH Find and View
  * Description:  Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch.
- * Version:      0.1.99
+ * Version:      0.1.100
  * Author:       grmt
  * Author URI:   https://github.com/grmt/avpvh-find-and-view
  * Update URI:   https://github.com/grmt/avpvh-find-and-view
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AVPVH_FAV_VERSION', '0.1.99' );
+define( 'AVPVH_FAV_VERSION', '0.1.100' );
 
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/src/php/class-main.php';
