@@ -30,7 +30,7 @@
   "dependencies": {
     "@meilisearch/instant-meilisearch": "^0.31",
     "dompurify": "^3.5.1",
-    "instantsearch.js": "^4",
+    "instantsearch.js": "^5",
     "marked": "^18.4.1",
     "pdfjs-dist": "^6.5.438",
     "photoswipe": "^5.4.4"
