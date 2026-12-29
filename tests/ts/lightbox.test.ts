@@ -115,10 +115,10 @@ function wheel(selector: string, init: WheelEventInit) {
 const transform = () => q('.fav-lb-img').style.transform;
 
 beforeAll(async () => {
-  Object.defineProperty(document, 'currentScript', {
-    configurable: true,
-    value: { src: 'https://site.test/wp-content/plugins/fav/dist/js/search.iife.js?ver=1.2' },
-  });
+  // A real <script>: DOMPurify (3.5.2+) reads currentScript's node name while loading.
+  const script = document.createElement('script');
+  script.src = 'https://site.test/wp-content/plugins/fav/dist/js/search.iife.js?ver=1.2';
+  Object.defineProperty(document, 'currentScript', { configurable: true, value: script });
   ({ Lightbox } = await import('../../src/ts/lightbox'));
   workerSrc = ((await import('pdfjs-dist')).GlobalWorkerOptions as { workerSrc?: string }).workerSrc;
   Object.defineProperty(document, 'currentScript', { configurable: true, value: null });
