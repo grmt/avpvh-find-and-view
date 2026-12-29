@@ -18,6 +18,7 @@
     <source>
         <include>
             <directory>src/php</directory>
+            <file>avpvh-find-and-view.php</file>
         </include>
     </source>
 </phpunit>
