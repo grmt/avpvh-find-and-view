@@ -253,6 +253,11 @@
   padding: 1em !important;
   background: #fff !important;
 }
+/* InstantSearch 5: the hit's markup sits in this wrapper (see rawHit()). */
+.fav-wrap .ais-Hits-item .fav-hit {
+  display: contents;
+}
+
 .fav-wrap .ais-Hits-item img {
   width: 120px !important;
   max-width: 120px !important;

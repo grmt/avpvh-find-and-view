@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.100
+Stable tag: 0.1.101
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,9 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.101 =
+* Search uses InstantSearch 5. Results look and work as before.
 
 = 0.1.100 =
 * The row range at the end of a spreadsheet part's title ("rows 1701-1800") is no longer taken for its year. The background job after the update corrects the year of existing spreadsheet parts.

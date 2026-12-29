@@ -1,6 +1,6 @@
 import '../css/search.css';
-import instantsearch from 'instantsearch.js';
-import { searchBox, hits, pagination, configure, index } from 'instantsearch.js/es/widgets';
+import { instantsearch, searchBox, hits, pagination, configure, index } from 'instantsearch.js';
+import type { TemplateWithSendEvent } from 'instantsearch.js';
 import { instantMeiliSearch } from '@meilisearch/instant-meilisearch';
 import { Lightbox, type LightboxItem } from './lightbox';
 import { BrowseMode } from './browse';
@@ -9,6 +9,9 @@ import { renderMarkdown, renderPlain, looksLikeMarkdown } from './markdown';
 import { compareHitOrder, type FavConfig, type MeiliHit } from './types';
 import { showSearchError, hideSearchError, searchIndex, proxyHttpClient } from './meili';
 import { escapeHtml, highlightHtml, safeUrl, urlAttribute, quoteFilter } from './escape';
+
+// The second argument InstantSearch passes to a hits template (its html helper).
+type HitTemplateParams = Parameters<Extract<TemplateWithSendEvent<MeiliHit>, (...args: never[]) => unknown>>[1];
 
 // Word-part search: terms joined by OR and AND, each optionally negated
 // with NOT. An operator counts only as a whole word, so "oranje" and
@@ -204,7 +207,7 @@ function initInstance(cfg: FavConfig): void {
       const years = cfg.years ? yearFilter(yearFrom?.value ?? '', yearTo?.value ?? '') : '';
       const newest = cfg.years && !!newestCb?.checked;
       // Only the media and content indexes are searched here.
-      const filtered: SearchRequests = requests.map(req => {
+      const filtered: SearchRequests = requests.map((req: SearchRequests[number]) => {
         const filter =
           req.indexName === cfg.mediaIndex
             ? buildFilter(collectionFilter, substringMode, q, cfg.wordParts)
@@ -221,6 +224,12 @@ function initInstance(cfg: FavConfig): void {
     },
   };
 
+  // InstantSearch 5 renders a template's string as text. hitToHtml's markup
+  // is already escaped, so it goes in as HTML, in a wrapper with
+  // display: contents so the hit's layout stays the same.
+  const rawHit = (html: HitTemplateParams['html'], markup: string) =>
+    html`<div class="fav-hit" dangerouslySetInnerHTML=${{ __html: markup }}></div>`;
+
   const search = instantsearch({
     indexName: cfg.showMedia ? cfg.mediaIndex : cfg.contentIndex,
     searchClient: client as Parameters<typeof instantsearch>[0]['searchClient'],
@@ -233,11 +242,13 @@ function initInstance(cfg: FavConfig): void {
 
   if (cfg.showMedia) {
     widgets.push(
-      // hitToHtml owns escaping; avoid escaping snippets twice in InstantSearch.
+      // hitToHtml owns escaping (InstantSearch 5 leaves hits as they are).
       hits({
         container: `#${cfg.uid}-hits-media`,
-        escapeHTML: false,
-        templates: { item: (hit: MeiliHit) => hitToHtml(hit, false), empty: () => '' },
+        templates: {
+          item: (hit: MeiliHit, { html }: HitTemplateParams) => rawHit(html, hitToHtml(hit, false)),
+          empty: () => '',
+        },
       }),
       pagination({ container: `#${cfg.uid}-pag-media` }),
     );
@@ -248,8 +259,10 @@ function initInstance(cfg: FavConfig): void {
       index({ indexName: cfg.contentIndex }).addWidgets([
         hits({
           container: `#${cfg.uid}-hits-content`,
-          escapeHTML: false,
-          templates: { item: (hit: MeiliHit) => hitToHtml(hit, true), empty: () => '' },
+          templates: {
+            item: (hit: MeiliHit, { html }: HitTemplateParams) => rawHit(html, hitToHtml(hit, true)),
+            empty: () => '',
+          },
         }),
         configure({
           hitsPerPage: cfg.perPage,
