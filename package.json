@@ -1,6 +1,6 @@
 {
   "name": "avpvh-find-and-view",
-  "version": "0.1.100",
+  "version": "0.1.101",
   "description": "Search and view scanned documents, photos, PDFs, spreadsheets, and web pages and posts, powered by Meilisearch",
   "license": "MIT",
   "author": "grmt",
@@ -30,7 +30,7 @@
   "dependencies": {
     "@meilisearch/instant-meilisearch": "^0.31",
     "dompurify": "^3.5.1",
-    "instantsearch.js": "^4",
+    "instantsearch.js": "^5",
     "marked": "^18.4.1",
     "pdfjs-dist": "^6.5.438",
     "photoswipe": "^5.4.4"
