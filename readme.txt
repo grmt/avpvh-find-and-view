@@ -4,7 +4,7 @@ Tags: search, meilisearch, scans, pdf, archive
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.1.101
+Stable tag: 0.1.102
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -33,6 +33,9 @@ To deploy with `deploy.sh`, copy `deploy.local.env.example` to
 `deploy.local.env` and fill in the server login, path and sites.
 
 == Changelog ==
+
+= 0.1.102 =
+* Search hits are shown as intended: a list of cards without numbers, each with its thumbnail beside the text (a smaller thumbnail on narrow screens). The theme numbered and indented the list, and put the thumbnail above the text.
 
 = 0.1.101 =
 * Search uses InstantSearch 5. Results look and work as before.

@@ -244,8 +244,19 @@
   display: none;
 }
 
-/* Search hits */
+/* Search hits: a plain list of cards, thumbnail beside the text. The list
+   is an <ol>, so without this the theme numbers and indents it. */
+.fav-wrap .ais-Hits-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
 .fav-wrap .ais-Hits-item {
+  display: flex !important;
+  margin: 0 !important;
   align-items: flex-start !important;
   gap: 1.2em !important;
   border: 1px solid #e0e0e0 !important;
@@ -275,6 +286,17 @@
 }
 .fav-wrap .ais-Hits-item a.fav-thumb:hover {
   opacity: 0.85;
+}
+/* Narrow screens: a smaller thumbnail leaves room for the text. */
+@media (max-width: 480px) {
+  .fav-wrap .ais-Hits-item {
+    gap: 0.8em !important;
+  }
+  .fav-wrap .ais-Hits-item a.fav-thumb,
+  .fav-wrap .ais-Hits-item img {
+    width: 72px !important;
+    max-width: 72px !important;
+  }
 }
 .fav-thumb-placeholder {
   display: flex;
