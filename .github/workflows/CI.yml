@@ -104,7 +104,10 @@ jobs:
         run: |
           npm ci --ignore-scripts
 
-      # Stylelint has no config in this repo yet.
+      - name: "Stylelint"
+        run: |
+          npm run lint:css
+
       - name: "Typecheck"
         run: |
           npm run lint:ts:typecheck
